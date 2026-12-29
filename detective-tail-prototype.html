@@ -101,9 +101,23 @@
   .shop-row > div { flex: 1; line-height: 1.45; }
   .shop-row small { color: var(--muted); }
   #shopModal { z-index: 60; } /* open above the result screen */
-  .shop-row .primary-btn { width: auto; flex-shrink: 0; padding: 9px 10px; font-size: 13px; }
+  .shop-row .primary-btn { width: auto; min-width: 84px; flex-shrink: 0; padding: 8px 10px; font-size: 13px; line-height: 1.3; }
+  .shop-row .primary-btn small { display: block; color: inherit; font-size: 11px; }
+  .shop-row .primary-btn:disabled { background: var(--panel2); color: var(--muted); opacity: 1; }
+  .shop-row.bought { border-color: #86efac; background: #14301f; }
   .primary-btn:disabled, .secondary-btn:disabled { opacity: 0.45; cursor: default; }
   .toast.top { top: 48px; bottom: auto; }
+  .tut-panel {
+    position: absolute; top: 8px; left: 8px; right: 8px; z-index: 4; display: none;
+    background: rgba(15,23,42,0.94); border: 1px solid #fbbf24; border-radius: 12px;
+    padding: 8px 10px; font-size: 14px; line-height: 1.5; pointer-events: none;
+  }
+  .tut-panel.show { display: block; }
+  .tut-panel b { color: #fde68a; }
+  .tut-head { display: flex; justify-content: space-between; align-items: center; color: #fbbf24; font-size: 12px; font-weight: 800; margin-bottom: 2px; }
+  .tut-head button { pointer-events: auto; }
+  .btn.tut-focus { outline: 3px solid #fff; outline-offset: -1px; animation: tutPulse 0.6s infinite alternate; }
+  @keyframes tutPulse { from { box-shadow: 0 0 4px #fde68a; } to { box-shadow: 0 0 18px 4px #fbbf24; } }
 
   /* Game canvas area */
   .stage-wrap {
@@ -164,6 +178,15 @@
     max-width: 92%;
   }
   .toast.show { opacity: 1; }
+  .toast.over { top: calc(12px + env(safe-area-inset-top, 0px)); bottom: auto; z-index: 70; width: max-content; border-color: #86efac; }
+  .sold-box {
+    background: #14532d; border: 1px solid #86efac; color: #f0fdf4;
+    border-radius: 10px; padding: 12px; text-align: center; font-weight: 800; line-height: 1.6;
+    animation: soldPop 0.35s ease-out;
+  }
+  .sold-box b { display: block; font-size: 20px; color: #fde68a; }
+  .sold-box small { font-weight: 600; color: #bbf7d0; }
+  @keyframes soldPop { from { transform: scale(0.9); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 
   /* Controls */
   .controls {
@@ -336,6 +359,8 @@
     .js-ready .controls { padding-top: 4px; padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px)); gap: 4px; }
     .js-ready .item-btn { padding: 3px; gap: 2px; }
     .js-ready .btn { padding: 7px 4px; }
+    .tut-panel { top: 2px; right: 45%; padding: 4px 8px; font-size: 11px; line-height: 1.3; }
+    .standby { gap: 4px; padding: 4px; }
   }
 
   /* Fatal error overlay */
@@ -444,10 +469,15 @@
     <div class="hint-pill" id="hintPill">そろそろ何か起きそう…</div>
     <div class="flash" id="flash"></div>
     <div class="toast" id="toast"></div>
+    <div class="tut-panel" id="tutPanel" aria-live="polite">
+      <div class="tut-head"><span id="tutStep"></span><button class="modal-close" id="tutSkip">スキップ</button></div>
+      <div id="tutText"></div>
+    </div>
     <div class="standby" id="standby">
       <div class="standby-title">激写！尾行探偵</div>
       <div class="standby-text" id="standbyText">ゲームを終了しました</div>
       <button class="primary-btn" id="btnStart">スタート</button>
+      <button class="secondary-btn" id="btnTut" style="max-width:220px">チュートリアル</button>
       <div class="standby-row">
         <button class="secondary-btn" id="standbyHelp">遊び方</button>
         <button class="secondary-btn" id="standbyShop">ショップ</button>
@@ -488,7 +518,7 @@
     <div class="modal">
       <div class="modal-head"><span>ゲームを終了しますか？</span></div>
       <div class="modal-body">
-        <div>ここまでの結果を表示します。撮った写真は結果画面で売れます。</div>
+        <div>ここまでの結果を表示します。途中で終了すると、買取額は2割になります。</div>
         <button class="primary-btn danger-btn" id="quitYes">終了する</button>
         <button class="secondary-btn" id="quitNo">キャンセル</button>
       </div>
@@ -644,13 +674,19 @@
   const PROG_SPEED = 2.8;
   const LOOK_TIME = 0.9;
   const DODGE_BONUS = 10;
+  const DODGE_CAP = 100;   // max dodge bonus per run
+  const NEAR_SCORE = 20;   // timing score just outside the peak
+  const THRILL_ALERT = 40;
+  const G_PER_POINT = 4;
+  const PERFECT_RATE = 1.2, FAIL_RATE = 0.5, QUIT_RATE = 0.2;
 
-  // Each item is used up once you leave it, then recharges.
+  // Leaving cover keeps the remaining time; an item recharges only once used up.
+  const MIN_REMAIN = 0.5;
   const ITEMS_DEF = [
-    { id: 'news', name: '新聞', max: 4, regen: 16, calm: 8, tag: '撮影OK', desc: '隠れたまま撮影できる（点数7割）。撮ると使用終了', icon: '📰' },
-    { id: 'box', name: '段ボール', max: 5, regen: 14, calm: 25, tag: '警戒↓↓', desc: '警戒度がすばやく下がる', icon: '📦' },
-    { id: 'bush', name: '植木', max: 3, regen: 9, calm: 10, tag: '回復早い', desc: 'すぐにまた使える', icon: '🌿' },
-    { id: 'vend', name: '自販機', max: 5, regen: 20, calm: 12, bonus: 20, tag: '回避+20', desc: 'ここで視線をやり過ごすと+20点', icon: '<svg class="vend-icon" viewBox="0 0 12 16" aria-hidden="true"><rect x="0.5" y="0.5" width="11" height="15" rx="1.5" fill="#ef4444"/><rect x="2" y="2" width="8" height="7" rx="0.6" fill="#e0f2fe"/><rect x="2.8" y="3" width="1.6" height="2.2" fill="#f59e0b"/><rect x="5.2" y="3" width="1.6" height="2.2" fill="#22c55e"/><rect x="7.6" y="3" width="1.6" height="2.2" fill="#3b82f6"/><rect x="2.8" y="6" width="1.6" height="2.2" fill="#3b82f6"/><rect x="5.2" y="6" width="1.6" height="2.2" fill="#ef4444"/><rect x="7.6" y="6" width="1.6" height="2.2" fill="#f59e0b"/><rect x="8" y="10" width="2" height="1.4" fill="#fff"/><rect x="2.5" y="12.3" width="7" height="2" fill="#1f2937"/></svg>' }
+    { id: 'news', name: '新聞', max: 3, regen: 16, calm: 8, tag: '撮影OK', desc: '隠れたまま撮影できる（点数7割）。撮ると使い切り', icon: '📰' },
+    { id: 'box', name: '段ボール', max: 4, regen: 18, calm: 20, tag: '警戒↓↓', desc: '警戒度がすばやく下がる', icon: '📦' },
+    { id: 'bush', name: '植木', max: 2.5, regen: 12, calm: 10, tag: '回復早い', desc: '使い切っても回復が早い', icon: '🌿' },
+    { id: 'vend', name: '自販機', max: 2.5, regen: 24, calm: 12, bonus: 20, tag: '回避+20', desc: 'ここで視線をやり過ごすと+20点', icon: '<svg class="vend-icon" viewBox="0 0 12 16" aria-hidden="true"><rect x="0.5" y="0.5" width="11" height="15" rx="1.5" fill="#ef4444"/><rect x="2" y="2" width="8" height="7" rx="0.6" fill="#e0f2fe"/><rect x="2.8" y="3" width="1.6" height="2.2" fill="#f59e0b"/><rect x="5.2" y="3" width="1.6" height="2.2" fill="#22c55e"/><rect x="7.6" y="3" width="1.6" height="2.2" fill="#3b82f6"/><rect x="2.8" y="6" width="1.6" height="2.2" fill="#3b82f6"/><rect x="5.2" y="6" width="1.6" height="2.2" fill="#ef4444"/><rect x="7.6" y="6" width="1.6" height="2.2" fill="#f59e0b"/><rect x="8" y="10" width="2" height="1.4" fill="#fff"/><rect x="2.5" y="12.3" width="7" height="2" fill="#1f2937"/></svg>' }
   ];
 
   const SCENES_DEF = [
@@ -660,7 +696,7 @@
     { at: 88, type: 'hotelIn', label: '2人でホテルへ！' }
   ];
   const HOTEL_RATE = 0.6;      // each hotel photo alone is worth less
-  const HOTEL_SET_BONUS = 100; // both entering and leaving captured
+  const HOTEL_SET_BONUS = 60; // both entering and leaving captured
   const WRONG_PENALTY = 50;
 
   const PERSONAS = [
@@ -670,7 +706,10 @@
     { name: '気まぐれ', desc: '急に立ち止まりがち', turn: 1, away: 0.2, pace: 1.3 }
   ];
 
+  const BURST_SHOTS = [1, 3, 5];
+  const BURST_GAP = 0.2;
   const SHOP = [
+    { id: 'burst', name: '連写カメラ', desc: '1回で3連写（Lv.2で5連写）し、ベストの1枚を採用。次の撮影までの待ち時間も短くなる', costs: [6000, 12000] },
     { id: 'lens', name: 'ズームレンズ', desc: '距離ボーナス +5点', costs: [3000, 7000, 14000] },
     { id: 'silent', name: '静音シャッター', desc: '撮影後に隠れる猶予 +0.15秒', costs: [4000, 9000, 16000] },
     { id: 'kit', name: '隠れ道具セット', desc: 'アイテムの回復時間 -15%', costs: [3000, 8000] },
@@ -681,14 +720,19 @@
   let owned = {};
   try { owned = JSON.parse(safeGet(KEY_SHOP, '{}')) || {}; } catch (e) { owned = {}; }
   const lv = id => Number(owned[id]) || 0;
+  const KEY_PRACTICE = 'gekisha_practice_v1';
+  // Equipment is fixed when a run starts.
+  const gear = id => (state.gear && state.gear[id]) || 0;
+  const burstShots = () => BURST_SHOTS[Math.min(2, gear('burst'))];
+  const photoCooldown = () => PHOTO_COOL - 0.5 * gear('burst');
 
   const RIVALS = [
-    { name: '新人・田中', score: 150, money: 1500 },
-    { name: '迷探偵ボブ', score: 300, money: 3000 },
-    { name: '夜行のサトウ', score: 450, money: 4500 },
-    { name: '影のゴロー', score: 580, money: 6000 },
-    { name: '激写のミカ', score: 720, money: 9000 },
-    { name: '伝説のホームズ(仮)', score: 850, money: 15000 }
+    { name: '新人・田中', score: 150, money: 600 },
+    { name: '迷探偵ボブ', score: 280, money: 1200 },
+    { name: '夜行のサトウ', score: 420, money: 2000 },
+    { name: '影のゴロー', score: 550, money: 2600 },
+    { name: '激写のミカ', score: 680, money: 3200 },
+    { name: '伝説のホームズ(仮)', score: 800, money: 4000 }
   ];
 
   // ===== State =====
@@ -709,6 +753,11 @@
   function showToast(msg, ms = 1800) {
     const el = document.getElementById('toast');
     el.textContent = msg;
+    // Show above menus while one is open.
+    const over = !!document.querySelector('.modal-bg.open');
+    const host = document.getElementById(over ? 'app' : 'stageWrap');
+    if (el.parentNode !== host) host.appendChild(el);
+    el.classList.toggle('over', over);
     // Keep the stakeout clue panel uncovered.
     el.classList.toggle('top', !!state.hotel && H * 0.62 > 260);
     el.classList.add('show');
@@ -727,13 +776,19 @@
     return list.map(s => ({ ...s, state: 'wait', timer: 0, peakStart: 0, peakEnd: 0 }));
   }
 
-  function resetGame() {
-    const persona = PERSONAS[Math.floor(Math.random() * PERSONAS.length)];
+  function resetGame(practice) {
+    const tut = practice === true;
+    const persona = tut ? PERSONAS[0] : PERSONAS[Math.floor(Math.random() * PERSONAS.length)];
+    const g = {};
+    if (!tut) SHOP.forEach(s => { g[s.id] = lv(s.id); });
     state = {
       persona,
+      gear: g,
+      tut: tut ? { step: 0, t: 0 } : null,
+      burst: null,
       bonus: 0,
       dodges: 0,
-      disguisesLeft: 1 + lv('spare'),
+      disguisesLeft: 1 + (g.spare || 0),
       running: true,
       paused: false,
       time: 0,
@@ -746,7 +801,7 @@
       disguiseTimer: 0,
       usedRevive: false,
       hidingItem: null, // item id
-      items: ITEMS_DEF.map(d => ({ ...d, regen: d.regen * (1 - 0.15 * lv('kit')), remain: d.max, regenProg: 0, cooling: false })),
+      items: ITEMS_DEF.map(d => ({ ...d, regen: d.regen * (1 - 0.15 * (g.kit || 0)), remain: d.max, regenProg: 0, cooling: false })),
       // turn back
       turnState: 'idle', // idle | warn | look
       turnTimer: 4,
@@ -773,6 +828,13 @@
       hotel: null,
       rewardDoubled: false
     };
+    if (tut) {
+      state.scenes = [];
+      state.dist = 180;
+      state.turnTimer = 1e9;
+      state.paceTimer = 1e9;
+      state.passTimer = 1e9;
+    }
     photos = [];
     logs = [];
     lastLogSec = -1;
@@ -784,8 +846,14 @@
     document.getElementById('loseVignette').classList.remove('active');
     updateHUD();
     closeAllModals();
+    if (tut) {
+      document.getElementById('toast').classList.remove('show');
+      setTutStep(0);
+      return;
+    }
     showToast(`今回のターゲットは「${persona.name}」：${persona.desc}`, 3500);
   }
+  const restartGame = () => resetGame(!!state.tut);
 
   // ===== Canvas =====
   const app = document.getElementById('app');
@@ -877,7 +945,7 @@
     }
     state.items.forEach(it => {
       const { btn, fill, act } = itemEls[it.id];
-      const label = state.hidingItem === it.id ? '出る' : it.cooling ? `あと${Math.ceil(it.regen - it.regenProg)}秒` : it.tag;
+      const label = state.hidingItem === it.id ? `出る ${Math.max(0, it.remain).toFixed(1)}秒` : it.cooling ? `回復${Math.ceil(it.regen - it.regenProg)}秒` : it.remain < it.max ? `残${it.remain.toFixed(1)}秒` : it.tag;
       if (act.textContent !== label) act.textContent = label;
       btn.classList.toggle('active', state.hidingItem === it.id);
       btn.classList.toggle('cooling', !!it.cooling);
@@ -930,23 +998,36 @@
     warn: () => { tone(880, 880, 0.09, 0.07, 'square'); tone(1175, 1175, 0.14, 0.07, 'square', 0.1); },
     spotted: () => { tone(320, 90, 0.4, 0.14, 'sawtooth'); tone(340, 95, 0.4, 0.1, 'sawtooth'); },
     relief: () => tone(520, 780, 0.18, 0.06),
+    coin: () => { tone(988, 988, 0.08, 0.06, 'square'); tone(1319, 1319, 0.3, 0.06, 'square', 0.08); },
     shutter: () => { tone(1800, 600, 0.05, 0.08, 'square'); tone(1200, 400, 0.06, 0.06, 'square', 0.07); }
   };
 
   const currentItem = () => state.items.find(x => x.id === state.hidingItem);
-  function leaveCover(why) {
+  function leaveCover(why, useUp) {
     const it = currentItem();
     if (!it) return;
-    it.remain = 0;
-    it.cooling = true;
-    it.regenProg = 0;
     state.hidingItem = null;
-    addLog(`${why}: ${it.name} -> 回復待ち`);
+    if (useUp || it.remain < MIN_REMAIN) {
+      it.remain = 0;
+      it.cooling = true;
+      it.regenProg = 0;
+      addLog(`${why}: ${it.name} -> 回復待ち`);
+    } else {
+      addLog(`${why}: ${it.name} -> 残り${it.remain.toFixed(1)}秒`);
+    }
     renderItems();
   }
 
   function toggleHide(id) {
     if (!isPlaying()) return;
+    if (state.tut) {
+      const step = TUT_STEPS[state.tut.step];
+      if (step !== 'hide' && step !== 'hide2') {
+        if (step !== 'look' && step !== 'look2') showToast('今は案内どおりに進もう', 1200);
+        return;
+      }
+    }
+    if (state.burst) endBurst();
     if (state.hidingItem === id) {
       leaveCover('解除');
       return;
@@ -1017,7 +1098,7 @@
     if (/^Digit[1-4]$/.test(c)) toggleHide(ITEMS_DEF[Number(c.slice(5)) - 1].id);
     else if (c === 'KeyS' || c === 'ArrowDown') {
       e.preventDefault();
-      const it = currentItem() || state.items.filter(x => !x.cooling).sort((a, b) => a.regen - b.regen)[0];
+      const it = currentItem() || state.items.filter(x => !x.cooling).sort((a, b) => (b.remain >= 1.3) - (a.remain >= 1.3) || a.regen - b.regen)[0];
       if (it) toggleHide(it.id); else showToast('使えるアイテムがない！');
     } else if (c === 'KeyW' || c === 'ArrowUp') { e.preventDefault(); useDisguise(); }
   });
@@ -1033,6 +1114,8 @@
   }
   function useDisguise() {
     if (!isPlaying() || state.disguiseTimer > 0) return;
+    if (state.tut) { showToast('変装は本番で使えるよ！', 1200); return; }
+    if (state.burst && state.disguisesLeft > 0) endBurst();
     if (state.disguisesLeft <= 0) { showToast('今回の変装はもう使い切った！', 1400); return; }
     state.disguisesLeft--;
     leaveCover('解除');
@@ -1060,7 +1143,7 @@
   const lerp = (a, b, k) => a + (b - a) * k;
   function distanceScore() {
     if (state.dist > SAFE_MAX) return 5;
-    return Math.round(lerp(5, 50, closeness())) + 5 * lv('lens');
+    return Math.round(lerp(5, 50, closeness())) + 5 * gear('lens');
   }
   const nextTurnDelay = () => 6.5 + Math.random() * 4;
   const faceBlocked = () => state.passActive && Math.abs(state.passX - (stageLayout().targetX + 4)) < 18 * charScale();
@@ -1070,6 +1153,7 @@
     state.turnTimer = dur;
     state.feint = feint;
     state.heard = heard;
+    state.baited = false;
     state.closeCall = false;
     state.spotted = false;
     sfx.warn();
@@ -1197,8 +1281,87 @@
   }
 
   // ===== Photo =====
+  function shutterFx(strength) {
+    sfx.shutter();
+    const fl = document.getElementById('flash');
+    fl.style.opacity = strength;
+    setTimeout(() => { fl.style.opacity = '0'; }, 70);
+  }
+  function timingAt(sc, t) {
+    if (t >= sc.peakStart && t <= sc.peakEnd) return 60;
+    if (sc.type === 'hotelOut' || (t >= sc.peakStart - 0.6 && t <= sc.peakEnd + 0.6)) return NEAR_SCORE;
+    return 10;
+  }
+  function snapPhoto() {
+    const hotel = state.hotel;
+    const snap = document.createElement('canvas');
+    snap.width = 240; snap.height = 240;
+    const sctx = snap.getContext('2d');
+    // Frame the target, zooming in further the closer the shot was taken.
+    const k = canvas.width / W;
+    const cs = charScale();
+    const size = Math.min(canvas.width, canvas.height, (hotel ? lerp(320, 190, closeness()) : lerp(320, 170, closeness())) * cs * k);
+    const focusX = (stageLayout().targetX + (hotel ? 20 : 10)) * k;
+    const focusY = (H * 0.62 - (hotel ? 75 : 50) * cs) * k;
+    const sx = Math.max(0, Math.min(canvas.width - size, focusX - size / 2));
+    const sy = Math.max(0, Math.min(canvas.height - size, focusY - size / 2));
+    draw(true);
+    sctx.drawImage(canvas, sx, sy, size, size, 0, 0, 240, 240);
+    draw();
+    return snap.toDataURL('image/jpeg', 0.8);
+  }
+
+  // Burst camera: several frames from one press; only the best one is kept.
+  function burstFrame() {
+    const b = state.burst, sc = b.sc;
+    const t = sc.timer;
+    const hidden = state.disguiseTimer <= 0 && faceBlocked();
+    const timing = timingAt(sc, t);
+    const score = timing < NEAR_SCORE ? 0 : timing + (hidden ? 0 : 35) + distanceScore();
+    b.count++;
+    b.next = BURST_GAP;
+    shutterFx('0.4');
+    if (!b.best || score > b.best.score || (score === 0 && b.best.score === 0)) {
+      b.best = { t, hidden, dist: state.dist, score, img: snapPhoto() };
+    }
+    // Stop early on a clean peak shot, or once the moment has passed.
+    if (b.count >= b.max || (timing === 60 && !hidden) || t > sc.peakEnd) {
+      // A perfect first frame still gets the sound and flicker of a burst.
+      if (b.count === 1) [110, 220].forEach(ms => setTimeout(() => { if (isPlaying()) shutterFx('0.3'); }, ms));
+      endBurst();
+    } else updateHUD();
+  }
+  function endBurst() {
+    const b = state.burst;
+    if (!b) return;
+    state.burst = null;
+    state.activeScene = b.sc;
+    b.sc.state = 'active';
+    const now = state.dist;
+    state.dist = b.best.dist;
+    commitPhoto({ ...b.best, count: b.count });
+    state.dist = now;
+  }
+  function updateBurst(dt) {
+    const b = state.burst;
+    if (!b) return;
+    b.next -= dt;
+    const sc = b.sc;
+    const limit = state.hotel ? sc.dur : 4.2;
+    if (state.activeScene !== sc || sc.timer + dt >= limit || state.turnState === 'look' ||
+        (state.turnState === 'warn' && state.turnTimer - dt <= 0.3)) endBurst();
+    else if (b.next <= 0) burstFrame();
+  }
+
   function takePhoto() {
-    if (!isPlaying()) return;
+    if (!isPlaying() || state.burst) return;
+    if (state.tut) {
+      const step = TUT_STEPS[state.tut.step];
+      if (step !== 'shoot') {
+        showToast(step === 'wait' ? 'まだ早い！「★今だ！★」を待とう' : '今は案内どおりに進もう', 1200);
+        return;
+      }
+    }
     const block = photoBlock();
     if (block) {
       showToast(block.msg, 1400);
@@ -1208,13 +1371,19 @@
       showToast(`回復中... ${state.photoCool.toFixed(1)}s`);
       return;
     }
-    state.photoCool = PHOTO_COOL;
-    sfx.shutter();
+    const sc = state.activeScene;
+    const decoy = sc && state.hotel && sc.type === 'hotelOut' && !state.hotel.couple.real;
+    if (burstShots() > 1 && sc && !decoy) {
+      state.burst = { sc, max: burstShots(), count: 0, next: 0, best: null };
+      burstFrame();
+      return;
+    }
+    shutterFx('0.85');
+    commitPhoto(null);
+  }
 
-    // Flash
-    const fl = document.getElementById('flash');
-    fl.style.opacity = '0.85';
-    setTimeout(() => { fl.style.opacity = '0'; }, 90);
+  function commitPhoto(frame) {
+    state.photoCool = photoCooldown();
 
     let timingScore = 0, faceScore = 0, distScore = 0, disguiseBonus = 0, thrillBonus = 0;
     let isScene = !!state.activeScene;
@@ -1239,18 +1408,12 @@
       if (state.disguiseTimer <= 0) state.alert = Math.min(100, state.alert + 20);
     } else if (isScene) {
       const sc = state.activeScene;
-      const t = sc.timer;
-      if (t >= sc.peakStart && t <= sc.peakEnd) {
-        timingScore = 60;
-        isPeak = true;
-      } else if (sc.type === 'hotelOut' || (t >= sc.peakStart - 0.6 && t <= sc.peakEnd + 0.6)) {
-        timingScore = 30;
-      } else {
-        timingScore = 10;
-      }
+      const t = frame ? frame.t : sc.timer;
+      timingScore = timingAt(sc, t);
+      isPeak = timingScore === 60;
 
       // Face check (passerby occlusion unless disguised)
-      if (state.disguiseTimer > 0 || !faceBlocked()) {
+      if (frame ? !frame.hidden : (state.disguiseTimer > 0 || !faceBlocked())) {
         faceScore = 35;
       } else {
         faceHidden = true;
@@ -1263,16 +1426,16 @@
       // Disguise bonus
       if (state.disguiseTimer > 0 && isPeak) disguiseBonus = 30;
 
-      // Thrill bonus (alert >= 60)
-      if (state.alert >= 60 && timingScore >= 30) thrillBonus = 20;
+      // Thrill bonus
+      if (state.alert >= THRILL_ALERT && timingScore >= NEAR_SCORE) thrillBonus = 20;
 
-      if (timingScore < 30) {
+      if (timingScore < NEAR_SCORE) {
         // A mistimed shot is worthless; if it was early, the chance is still open.
         retry = t < sc.peakStart;
         timingScore = 0; faceScore = 0; distScore = 0; faceHidden = false;
         caption = retry ? '早すぎた！まだ撮り直せる！' : '遅すぎた…決定的瞬間は過ぎた';
         if (retry) {
-          state.photoCool = 0.6;
+          state.photoCool = 0.6 - 0.15 * gear('burst');
           if (state.disguiseTimer <= 0) state.alert = Math.min(100, state.alert + 8);
         }
       }
@@ -1290,7 +1453,7 @@
     }
 
     const raw = timingScore + faceScore + distScore + disguiseBonus + thrillBonus;
-    const isEvidence = timingScore >= 30 && raw >= 50;
+    const isEvidence = timingScore >= NEAR_SCORE && !faceHidden;
     const coverRate = fromCover && isScene ? 0.7 : 1;
     let total = wrong ? -WRONG_PENALTY : Math.round(raw * coverRate);
     let setBonus = 0;
@@ -1310,24 +1473,10 @@
       else if (entering) caption = 'ホテルに入る瞬間を押さえた！';
       else caption = '出てきた！本物を見極めた！';
     }
-    const price = Math.max(0, total) * 10;
+    const price = Math.max(0, total) * G_PER_POINT;
 
-    // Snapshot canvas
-    const snap = document.createElement('canvas');
-    snap.width = 240; snap.height = 240;
-    const sctx = snap.getContext('2d');
-    // Frame the target, zooming in further the closer the shot was taken.
-    const k = canvas.width / W;
-    const cs = charScale();
-    const size = Math.min(canvas.width, canvas.height, (hotel ? lerp(320, 190, closeness()) : lerp(320, 170, closeness())) * cs * k);
-    const focusX = (stageLayout().targetX + (hotel ? 20 : 10)) * k;
-    const focusY = (H * 0.62 - (hotel ? 75 : 50) * cs) * k;
-    const sx = Math.max(0, Math.min(canvas.width - size, focusX - size / 2));
-    const sy = Math.max(0, Math.min(canvas.height - size, focusY - size / 2));
-    draw(true);
-    sctx.drawImage(canvas, sx, sy, size, size, 0, 0, 240, 240);
-    draw();
-    const dataUrl = snap.toDataURL('image/jpeg', 0.8);
+    const dataUrl = frame ? frame.img : snapPhoto();
+    const burstCount = frame ? frame.count : 0;
 
     const photo = {
       id: Date.now() + Math.random(),
@@ -1336,10 +1485,10 @@
       total, price, isEvidence, isPeak, isScene,
       disguiseBonus, thrillBonus, faceHidden,
       timingScore, faceScore, distScore,
-      hotel: isHotel && !wrong, wrong, setBonus, raw, coverRate,
+      hotel: isHotel && !wrong, wrong, setBonus, raw, coverRate, burstCount,
       caption,
       sceneLabel: wrong ? '人違いのカップル' : isHotel ? (state.activeScene.type === 'hotelIn' ? 'ホテルに入る2人' : 'ホテルを出る2人') : isScene ? state.activeScene.label : 'ただの街並み',
-      sold: false
+      sold: !!state.tut
     };
     photos.push(photo);
 
@@ -1352,7 +1501,7 @@
       return;
     }
     addLog(`撮影: ${total}点 (T:${timingScore} F:${faceScore} D:${distScore} 変:${disguiseBonus} ス:${thrillBonus}${setBonus ? ' セット:' + setBonus : ''}) ${caption}`);
-    showToast(setBonus ? `【セットボーナス+${setBonus}】${total}点！ ${caption}` : `${isEvidence ? '【証拠】' : '【撮影】'}${total}点！ ${caption}`, 2400);
+    showToast(setBonus ? `【セットボーナス+${setBonus}】${total}点！ ${caption}` : `${isEvidence ? '【証拠】' : '【撮影】'}${burstCount > 1 ? `${burstCount}連写のベスト ` : ''}${total}点！ ${caption}`, 2400);
 
     if (retry) { updateHUD(); return; }
 
@@ -1363,22 +1512,119 @@
     }
     if (fromCover && isScene) {
       // Shooting from behind the newspaper goes unnoticed but uses it up.
-      leaveCover('新聞越しに撮影');
+      leaveCover('新聞越しに撮影', true);
       state.turnState = 'idle';
       state.heard = false;
       state.turnTimer = nextTurnDelay();
     } else if (state.disguiseTimer <= 0) {
-      const dur = lerp(1.5, 0.95, closeness()) + 0.15 * lv('silent');
+      const dur = lerp(1.5, 0.95, closeness()) + 0.15 * gear('silent');
       if (state.turnState === 'warn') {
         state.feint = false;
         state.heard = true;
         state.turnTimer = Math.min(state.turnTimer, dur);
       } else {
         startWarn(dur, false, true);
+        state.baited = !isEvidence; // turns provoked by a wasted shot earn no dodge bonus
       }
       addLog(`シャッター音に反応（${state.turnTimer.toFixed(1)}秒後に振り向き）`);
     }
     updateHUD();
+  }
+
+  // ===== Interactive tutorial =====
+  const TUT_STEPS = ['fwd', 'back', 'ready', 'hide', 'look', 'ready2', 'wait', 'shoot', 'hide2', 'look2', 'done'];
+  const TUT_TEXT = {
+    fwd: ['1/4', '<b>「進む ▶」</b>を長押しして、ターゲットに近づこう。'],
+    back: ['1/4', '近いほど高得点！でも近すぎると危険。<b>「◀ 戻る」</b>で少し離れよう。'],
+    ready: ['2/4', 'いい感じ！ターゲットの様子に注目…'],
+    hide: ['2/4', '<b>「！」</b>は振り向く合図。下の<b>アイテム</b>をどれか押して隠れよう。'],
+    look: ['2/4', 'セーフ！やり過ごすと自動で出るよ。'],
+    ready2: ['3/4', 'そろそろ何か起きそう…'],
+    wait: ['3/4', 'まだ待って…<b>「★今だ！★」</b>が出たらチャンス！'],
+    shoot: ['3/4', '今だ！<b>「写真」</b>を押して撮影しよう。'],
+    hide2: ['4/4', '撮れた！でもシャッター音に気づかれた。また<b>アイテム</b>で隠れよう。'],
+    look2: ['4/4', '完璧！残った秒数はすぐ使える。使い切ると回復待ちだよ。'],
+    done: ['完了', 'これで準備OK！']
+  };
+  function setTutStep(i) {
+    const tu = state.tut;
+    tu.step = i;
+    tu.t = 0;
+    const step = TUT_STEPS[i];
+    document.getElementById('tutStep').textContent = `練習 ${TUT_TEXT[step][0]}`;
+    document.getElementById('tutText').innerHTML = TUT_TEXT[step][1];
+    document.getElementById('btnFwd').classList.toggle('tut-focus', step === 'fwd');
+    document.getElementById('btnBack').classList.toggle('tut-focus', step === 'back');
+    document.getElementById('btnPhoto').classList.toggle('tut-focus', step === 'shoot');
+    if (step === 'back' || step === 'ready') { moveDir = 0; state.vel = 0; dragStartX = null; sfx.relief(); }
+    if (step === 'hide') startWarn(1.6, false, false);
+    if (step === 'wait') {
+      const sc = { ...SCENES_DEF[2], at: 0, state: 'active', timer: 0, peakStart: 1.6, peakEnd: 1e9 };
+      state.scenes = [sc];
+      state.activeScene = sc;
+    }
+    if (step === 'hide2') { state.warnDur = state.turnTimer = 1.6; }
+    if (step === 'done') {
+      safeSet(KEY_PRACTICE, '1');
+      safeSet(KEY_TUTORIAL, '1');
+      state.running = false;
+      moveDir = 0;
+      photos = [];
+      document.getElementById('toast').classList.remove('show');
+      document.getElementById('resultTitle').textContent = 'チュートリアル完了！';
+      document.getElementById('resultBody').innerHTML = `
+        <div class="breakdown">
+          <div>本番では<b>証拠写真を4つ中3つ</b>集めればクリアです。</div>
+          <div>・警戒度が100になると失敗。離れすぎても見失います。</div>
+          <div>・<b>変装</b>すると${DISGUISE_DUR}秒間見つかりません。</div>
+          <div>・最後はホテルに入る・出る2人を狙おう。人違いに注意！</div>
+          <div>・写真を売って${CURRENCY}を稼ぎ、ショップで道具を買えます。</div>
+        </div>
+        <button class="primary-btn" id="tutGo">本番をはじめる</button>
+        <button class="secondary-btn" id="tutAgain">もう一度練習する</button>
+        <button class="secondary-btn" id="tutExit">タイトルへ戻る</button>`;
+      document.getElementById('tutGo').onclick = () => resetGame();
+      document.getElementById('tutAgain').onclick = () => resetGame(true);
+      document.getElementById('tutExit').onclick = () => { closeAllModals(); showStandby('尾行して決定的瞬間を激写せよ！'); };
+      sfx.coin();
+      openModal('resultModal');
+    }
+    updateHUD();
+  }
+  function quitTutorial() {
+    safeSet(KEY_PRACTICE, '1');
+    safeSet(KEY_TUTORIAL, '1');
+    closeAllModals();
+    photos = [];
+    showStandby('尾行して決定的瞬間を激写せよ！');
+  }
+  // Runs before the normal update and holds each moment until the player acts.
+  function updateTutorial(dt) {
+    const tu = state.tut;
+    tu.t += dt;
+    const step = TUT_STEPS[tu.step];
+    const next = () => setTutStep(tu.step + 1);
+    state.prog = 0;
+    state.alert = 0;
+    state.lostTimer = 0;
+    state.dist = Math.max(70, Math.min(185, state.dist));
+    if (state.turnState === 'idle') state.turnTimer = 1e9;
+    const held = currentItem();
+    if (held) held.remain = Math.max(held.remain, 1.2); // practice items never run out
+    if (step === 'fwd' && state.dist <= 125) next();
+    else if (step === 'back' && state.dist >= 150) next();
+    else if ((step === 'ready' || step === 'ready2') && tu.t > 1.2) next();
+    else if (step === 'hide' || step === 'hide2') {
+      if (state.hidingItem) { state.turnTimer = Math.min(state.turnTimer, 0.4); next(); }
+      else state.turnTimer = Math.max(state.turnTimer, 0.5);
+    } else if (step === 'look' || step === 'look2') {
+      if (state.turnState === 'look' && !tu.held) { tu.held = true; state.turnTimer = 1.6; }
+      if (state.turnState === 'idle') { tu.held = false; state.turnTimer = 1e9; next(); }
+    } else if (step === 'wait' && state.activeScene && state.activeScene.timer >= state.activeScene.peakStart) next();
+    else if (step === 'shoot') {
+      if (photos.length) next();
+      else state.activeScene.timer = Math.min(state.activeScene.timer, 3);
+    }
   }
 
   // ===== Main Loop =====
@@ -1419,6 +1665,11 @@
 
   function update(dt) {
     state.time += dt;
+    if (state.tut) {
+      updateTutorial(dt);
+      if (!state.running) return;
+    }
+    updateBurst(dt);
 
     // Move smoothly
     const targetVel = moveDir * 115;
@@ -1460,7 +1711,9 @@
       if (state.hidingItem === it.id) {
         it.remain -= dt;
         needRenderItems = true;
-        if (it.remain <= 0) leaveCover('時間切れ');
+        // Cover that was up when the look began holds until the look ends.
+        if (it.remain <= 0 && state.turnState === 'look') it.remain = 0;
+        else if (it.remain <= 0) leaveCover('時間切れ');
       } else if (it.cooling) {
         it.regenProg += dt;
         needRenderItems = true;
@@ -1529,7 +1782,7 @@
           getSpotted(1, '見られた！');
         } else if (state.hidingItem && state.disguiseTimer <= 0) {
           sfx.relief();
-          const gain = (state.closeCall ? DODGE_BONUS : 0) + (currentItem().bonus || 0);
+          const gain = state.baited ? 0 : Math.min(DODGE_CAP - state.bonus, (state.closeCall ? DODGE_BONUS : 0) + (currentItem().bonus || 0));
           if (gain) {
             state.bonus += gain;
             if (state.closeCall) state.dodges++;
@@ -1641,6 +1894,13 @@
 
   let lastDisguiseHtml = '';
   function updateHUD() {
+    const inTut = !!state.tut && state.running;
+    document.getElementById('tutPanel').classList.toggle('show', inTut);
+    if (!inTut) {
+      document.getElementById('btnFwd').classList.remove('tut-focus');
+      document.getElementById('btnBack').classList.remove('tut-focus');
+      document.getElementById('btnPhoto').classList.remove('tut-focus');
+    }
     document.getElementById('btnPause').disabled = !state.running;
     document.getElementById('btnQuit').disabled = !state.running;
     document.getElementById('hudDist').textContent = Math.round(state.dist);
@@ -1649,6 +1909,8 @@
     document.getElementById('hudProg').textContent = `${Math.min(100, Math.round(state.prog))}%`;
     document.getElementById('hudBest').textContent = bestScore;
     document.getElementById('hudMoney').textContent = fmtMoney(totalMoney);
+    const wallet = document.getElementById('resultWallet');
+    if (wallet) wallet.textContent = `所持：${fmtMoney(totalMoney)}`;
 
     const af = document.getElementById('alertFill');
     af.style.width = `${state.alert}%`;
@@ -1659,7 +1921,8 @@
     const block = photoBlock();
     bp.classList.toggle('locked', !!block && !!block.locked);
     bp.classList.toggle('cool', block ? !block.locked : state.photoCool > 0);
-    bp.textContent = block ? block.label : state.photoCool > 0 ? `${state.photoCool.toFixed(1)}s` : '写真';
+    const bpText = state.burst ? `連写 ${state.burst.count}/${state.burst.max}` : block ? block.label : state.photoCool > 0 ? `${state.photoCool.toFixed(1)}s` : burstShots() > 1 ? `${burstShots()}連写` : '写真';
+    if (bp.textContent !== bpText) bp.textContent = bpText;
 
     const urgent = isPlaying() && state.turnState !== 'idle' && !state.hidingItem && state.disguiseTimer <= 0;
     state.items.forEach(it => itemEls[it.id].btn.classList.toggle('urgent', urgent && !it.cooling));
@@ -2277,10 +2540,11 @@
     const hs = state.hotel;
     const hotelLine = hs ? `<div>ホテル：入る${hs.inShot ? '○' : '×'} 出る${hs.outShot ? '○' : '×'}${hs.inShot && hs.outShot ? ` <span class="badge-ev">セット+${HOTEL_SET_BONUS}点</span>` : ''}</div>` +
       (hs.wrong ? `<div>人違い：${hs.wrong}回（-${hs.wrong * WRONG_PENALTY}点）</div>` : '') : '';
-    const isPerfect = evCount >= 4;
-    const baseSale = photos.filter(p => !p.sold).reduce((s, p) => s + p.price, 0);
-    const mult = isPerfect ? 1.5 : 1.0;
-    const finalSale = Math.round(baseSale * mult);
+    const isPerfect = isWin && evCount >= 4;
+    // One payout per run, based on the final score and how the run ended.
+    const mult = quit ? QUIT_RATE : !isWin ? FAIL_RATE : isPerfect ? PERFECT_RATE : 1;
+    const rateNote = quit ? '（途中終了のため2割）' : !isWin ? '（失敗のため半額）' : '';
+    const finalSale = Math.round(totalScore * G_PER_POINT * mult);
 
     document.getElementById('resultTitle').textContent = quit ? '途中終了' : isWin ? '依頼完了！' : '失敗…';
     const body = document.getElementById('resultBody');
@@ -2288,40 +2552,42 @@
       <div class="breakdown">
         <div><b>${reason}</b></div>
         <div>今回の合計スコア：<b>${totalScore}点</b></div>
-        <div>証拠写真：<b>${evCount}/4枚</b> ${isPerfect ? '<span class="badge-ev">パーフェクト1.5倍！</span>' : ''}</div>
+        <div>証拠写真：<b>${evCount}/4枚</b> ${isPerfect ? '<span class="badge-ev">パーフェクト${PERFECT_RATE}倍！</span>' : ''}</div>
         ${state.bonus ? `<div>回避ボーナス：+${state.bonus}点</div>` : ''}
         ${hotelLine}
-        <div>写真の買取額：<b>${fmtMoney(finalSale)}</b></div>
+        <div id="saleLine">写真の買取額：<b>${fmtMoney(finalSale)}</b>${rateNote}</div>
       </div>
-      ${baseSale > 0 ? `<button class="primary-btn" id="sellAllBtn">まとめて売る（${fmtMoney(finalSale)}）</button>` : ''}
-      ${baseSale > 0 ? `<button class="secondary-btn" id="sellDoubleBtn">ADを見て2倍で売る（${fmtMoney(finalSale*2)}）</button>` : ''}
+      ${finalSale > 0 ? `<button class="primary-btn" id="sellAllBtn">まとめて売る（${fmtMoney(finalSale)}）</button>` : ''}
+      ${finalSale > 0 ? `<button class="secondary-btn" id="sellDoubleBtn">ADを見て2倍で売る（${fmtMoney(finalSale*2)}）</button>` : ''}
       ${!isWin && !quit && !finished && !state.usedRevive ? `<button class="secondary-btn" id="reviveBtn">ADを見て警戒度0で続行</button>` : ''}
       <button class="secondary-btn" id="retryBtn">もう一度遊ぶ</button>
       <button class="secondary-btn" id="resultShop">探偵ショップ</button>
       <button class="secondary-btn" id="exitBtn">終了して待機画面へ</button>
     `;
     const sellAll = document.getElementById('sellAllBtn');
-    if (sellAll) sellAll.onclick = () => {
-      photos.forEach(p => p.sold = true);
-      totalMoney += finalSale;
-      safeSet(KEY_MONEY, totalMoney);
-      addLog(`まとめて売却: ${fmtMoney(finalSale)}`);
-      showToast(`${fmtMoney(finalSale)}で売却しました！`);
-      sellAll.disabled = true;
-      const d = document.getElementById('sellDoubleBtn'); if (d) d.disabled = true;
-      updateHUD();
-    };
     const sellDouble = document.getElementById('sellDoubleBtn');
-    if (sellDouble) sellDouble.onclick = () => {
+    const sellPhotos = (amount, label) => {
+      if (state.paid) return;
+      state.paid = true;
+      const rv = document.getElementById('reviveBtn');
+      if (rv) rv.parentNode.removeChild(rv);
       photos.forEach(p => p.sold = true);
-      totalMoney += finalSale * 2;
+      totalMoney += amount;
       safeSet(KEY_MONEY, totalMoney);
-      addLog(`AD2倍売却: ${fmtMoney(finalSale * 2)}`);
-      showToast(`${fmtMoney(finalSale * 2)}で売却しました！`);
-      sellDouble.disabled = true;
-      if (sellAll) sellAll.disabled = true;
+      addLog(`${label}: ${fmtMoney(amount)}`);
+      sfx.coin();
+      document.getElementById('saleLine').innerHTML = `写真の買取額：<b>${fmtMoney(amount)}</b> <span class="badge-sold">売却済</span>`;
+      const box = document.createElement('div');
+      box.className = 'sold-box';
+      box.setAttribute('role', 'status');
+      box.innerHTML = `売却しました！<b>+${fmtMoney(amount)}</b><small id="resultWallet">所持：${fmtMoney(totalMoney)}</small>`;
+      sellAll.parentNode.replaceChild(box, sellAll);
+      if (sellDouble) sellDouble.parentNode.removeChild(sellDouble);
       updateHUD();
     };
+    pendingSale = sellAll ? { amount: finalSale, sell: () => sellPhotos(finalSale, 'まとめて売却') } : null;
+    if (sellAll) sellAll.onclick = () => sellPhotos(finalSale, 'まとめて売却');
+    if (sellDouble) sellDouble.onclick = () => sellPhotos(finalSale * 2, 'AD2倍売却');
     const revive = document.getElementById('reviveBtn');
     if (revive) revive.onclick = () => {
       state.usedRevive = true;
@@ -2381,28 +2647,39 @@
       <ul class="help-list">
         <li><b>目的</b>：ターゲットを尾行し、証拠写真を4つ中3つ集めよう。</li>
         <li><b>移動</b>：「戻る」「進む」を長押し。近いほど高得点ですが、居座ると警戒度が上がります。</li>
-        <li><b>撮影</b>：「★今だ！★」の前後だけが証拠になります。</li>
-        <li><b>隠れる</b>：「！」が出たらアイテムで隠れよう。撮影のあとにも振り向きます。やり過ごすと自動で出ます。直前で隠れると+${DODGE_BONUS}点。</li>
+        <li><b>撮影</b>：「★今だ！★」の前後だけが証拠になります。通行人に顔を隠されると失敗です。警戒度${THRILL_ALERT}以上で撮ると+20点。</li>
+        <li><b>隠れる</b>：「！」が出たらアイテムで隠れよう。撮影のあとにも振り向きます。やり過ごすと自動で出ます。直前で隠れると+${DODGE_BONUS}点（回避ボーナスは1プレイ${DODGE_CAP}点まで）。途中で出れば残りの秒数をすぐ使えます。使い切ると回復待ちです（見られている最中に切れても、その間は持ちこたえます）。</li>
         <li><b>変装</b>：1プレイ1回。${DISGUISE_DUR}秒間見つかりません。</li>
         <li><b>ホテル</b>：入る・出るの2枚で+${HOTEL_SET_BONUS}点。人違い1回で本物が急ぎ足に、2回で裏口へ逃げます。</li>
-        <li><b>報酬</b>：撮った写真を売ると${CURRENCY}が手に入り、ショップで道具を買えます。</li>
+        <li><b>報酬</b>：結果画面で写真を売ると${CURRENCY}が手に入り、ショップで道具を買えます。失敗すると半額、途中終了は2割です。</li>
       </ul>
-      <div class="breakdown">${ITEMS_DEF.map(d => `<div><b>${d.name}</b>：${d.desc}</div>`).join('')}</div>
+      <div class="breakdown">${ITEMS_DEF.map(d => `<div><b>${d.name}</b>（${d.max}秒／回復${d.regen}秒）：${d.desc}</div>`).join('')}</div>
       <div class="breakdown"><b>キーボード</b><br>←→ 移動 ／ Space 撮影 ／ 1〜4 アイテム ／ ↓ おまかせで隠れる ／ ↑ 変装 ／ Esc 一時停止</div>` +
-      (document.getElementById('standby').classList.contains('open') ? '<button class="primary-btn" id="helpStart">スタート</button>' : '');
+      (document.getElementById('standby').classList.contains('open') ? '<button class="primary-btn" id="helpStart">スタート</button><button class="secondary-btn" id="helpTut">チュートリアルで練習する</button>' : '');
+    const ht = document.getElementById('helpTut');
+    if (ht) ht.onclick = () => resetGame(true);
     const hs = document.getElementById('helpStart');
     if (hs) hs.onclick = () => document.getElementById('btnStart').click();
     openModal('helpModal');
   }
-  function openShop() {
+  let pendingSale = null;
+  function openShop(boughtId) {
     const body = document.getElementById('shopBody');
+    const scroll = body.scrollTop;
+    const unsold = !state.running && pendingSale && !state.paid ? pendingSale : null;
     body.innerHTML = `<div>手持ち：<b>${fmtMoney(totalMoney)}</b></div>` +
+      (unsold ? `<button class="primary-btn" id="shopSell">写真を売って${fmtMoney(unsold.amount)}受け取る</button>` : '') +
+      (!unsold && totalMoney < 3000 ? `<div class="breakdown">写真を売って${CURRENCY}をためると買えます。</div>` : '') +
       (state.running ? '<div style="color:#94a3b8;font-size:12px">買った道具は次のプレイから使えます。</div>' : '') +
       SHOP.map(s => {
         const n = lv(s.id), cost = s.costs[n];
-        return `<div class="shop-row"><div><b>${s.name}</b> Lv.${n}/${s.costs.length}<br><small>${s.desc}</small></div>
-          <button class="primary-btn" data-buy="${s.id}" ${cost === undefined || totalMoney < cost ? 'disabled' : ''}>${cost === undefined ? 'MAX' : fmtMoney(cost)}</button></div>`;
+        const short = cost !== undefined && totalMoney < cost;
+        const label = cost === undefined ? '購入済み' : short ? `${fmtMoney(cost)}<small>あと${fmtMoney(cost - totalMoney)}</small>` : `買う<small>${fmtMoney(cost)}</small>`;
+        return `<div class="shop-row${s.id === boughtId ? ' bought' : ''}"><div><b>${s.name}</b> Lv.${n}/${s.costs.length}${s.id === boughtId ? ' <span class="badge-ev">購入！</span>' : ''}<br><small>${s.desc}</small></div>
+          <button class="primary-btn" data-buy="${s.id}" ${cost === undefined || short ? 'disabled' : ''}>${label}</button></div>`;
       }).join('');
+    const ss = document.getElementById('shopSell');
+    if (ss) ss.onclick = () => { unsold.sell(); openShop(); showToast(`${fmtMoney(unsold.amount)}を受け取りました！`); };
     Array.prototype.forEach.call(body.querySelectorAll('[data-buy]'), b => {
       b.onclick = () => {
         const s = SHOP.find(x => x.id === b.dataset.buy);
@@ -2413,12 +2690,14 @@
         safeSet(KEY_MONEY, totalMoney);
         safeSet(KEY_SHOP, JSON.stringify(owned));
         addLog(`購入: ${s.name} Lv.${owned[s.id]}`);
-        sfx.relief();
+        sfx.coin();
         updateHUD();
-        openShop();
+        openShop(s.id);
+        showToast(`${s.name} Lv.${owned[s.id]} を購入しました！`);
       };
     });
     openModal('shopModal');
+    if (typeof boughtId === 'string') body.scrollTop = scroll;
   }
   document.getElementById('openHelp').onclick = openHelp;
   document.getElementById('standbyHelp').onclick = openHelp;
@@ -2426,7 +2705,7 @@
   document.getElementById('standbyShop').onclick = openShop;
 
   document.getElementById('btnMenu').onclick = () => openModal('menuModal');
-  document.getElementById('doRestart').onclick = resetGame;
+  document.getElementById('doRestart').onclick = restartGame;
   const soundBtn = document.getElementById('toggleSound');
   const syncSoundBtn = () => { soundBtn.textContent = soundOn ? '効果音：ON' : '効果音：OFF'; };
   syncSoundBtn();
@@ -2453,6 +2732,7 @@
   let wasPausedBeforeQuit = false;
   function askQuit() {
     if (!state.running) return;
+    if (state.tut) { quitTutorial(); return; }
     wasPausedBeforeQuit = state.paused;
     holdGame();
     closeModal('pauseModal');
@@ -2468,7 +2748,7 @@
     addLog('再開');
     resumeGame();
   };
-  document.getElementById('pauseRestart').onclick = resetGame;
+  document.getElementById('pauseRestart').onclick = restartGame;
   document.getElementById('pauseQuit').onclick = askQuit;
   document.getElementById('btnQuit').onclick = askQuit;
   document.getElementById('quitNo').onclick = () => {
@@ -2488,6 +2768,21 @@
     safeSet(KEY_TUTORIAL, '1');
     resetGame();
   };
+  document.getElementById('btnTut').onclick = () => resetGame(true);
+  document.getElementById('tutSkip').onclick = () => {
+    safeSet(KEY_PRACTICE, '1');
+    safeSet(KEY_TUTORIAL, '1');
+    resetGame();
+  };
+  function offerTutorial() {
+    document.getElementById('helpBody').innerHTML = `
+      <div>ようこそ、探偵さん！まずは30秒ほどの練習で操作を覚えよう。</div>
+      <button class="primary-btn" id="offerGo">チュートリアルをはじめる</button>
+      <button class="secondary-btn" id="offerSkip">すぐに本番をはじめる</button>`;
+    document.getElementById('offerGo').onclick = () => resetGame(true);
+    document.getElementById('offerSkip').onclick = document.getElementById('tutSkip').onclick;
+    openModal('helpModal');
+  }
 
   // Album
   document.getElementById('openAlbum').onclick = () => {
@@ -2523,23 +2818,14 @@
         <div><b>${p.caption}</b></div>
         ${p.wrong ? `<div>人違いの減点: -${WRONG_PENALTY}点</div>` : `<div>タイミング: ${p.timingScore}点 / 顔: ${p.faceScore}点 / 距離: ${p.distScore}点</div>
         <div>変装ボーナス: ${p.disguiseBonus}点 / スリルボーナス: ${p.thrillBonus}点</div>`}
+        ${p.burstCount > 1 ? `<div>連写: ${p.burstCount}枚からベストの1枚を採用</div>` : ''}
         ${p.coverRate < 1 ? `<div>新聞越しの撮影: ×${p.coverRate}</div>` : ''}
         ${p.hotel ? `<div>ホテル写真（1枚分×${HOTEL_RATE}）: ${p.total - p.setBonus}点${p.setBonus ? ` / 出入りセットボーナス: +${p.setBonus}点` : ''}</div>` : ''}
-        <div>合計: <b>${p.total}点</b>（値段: <b>${fmtMoney(p.price)}</b>）${p.sold ? ' <span class="badge-sold">売却済</span>' : ''}</div>
+        <div>合計: <b>${p.total}点</b>（目安: <b>${fmtMoney(p.price)}</b>）${p.sold ? ' <span class="badge-sold">売却済</span>' : ''}</div>
       </div>
-      ${!p.sold && p.price > 0 ? `<button class="primary-btn" id="sellOneBtn">この写真を売る（${fmtMoney(p.price)}）</button>` : ''}
+      ${p.price > 0 && !state.paid ? '<div style="color:#94a3b8;font-size:12px">写真は結果画面でまとめて売れます。</div>' : ''}
       <button class="secondary-btn" id="makeCardBtn">SNS用カードを作成・保存</button>
     `;
-    const sb = document.getElementById('sellOneBtn');
-    if (sb) sb.onclick = () => {
-      p.sold = true;
-      totalMoney += p.price;
-      safeSet(KEY_MONEY, totalMoney);
-      addLog(`個別売却: ${fmtMoney(p.price)}`);
-      showToast(`${fmtMoney(p.price)}で売却！`);
-      showPhotoDetail(p);
-      updateHUD();
-    };
     document.getElementById('makeCardBtn').onclick = () => downloadSnsCard(p);
     openModal('photoModal');
   }
@@ -2630,7 +2916,7 @@
   // Start
   resetGame();
   showStandby('尾行して決定的瞬間を激写せよ！');
-  if (safeGet(KEY_TUTORIAL, '') !== '1') openHelp();
+  if (safeGet(KEY_TUTORIAL, '') !== '1' && safeGet(KEY_PRACTICE, '') !== '1') offerTutorial();
   resizeCanvas();
   draw();
   gameStarted = true;
