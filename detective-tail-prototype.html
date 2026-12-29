@@ -323,6 +323,11 @@
   }
   .photo-card img { width: 100%; aspect-ratio: 1/1; object-fit: cover; display: block; }
   .photo-meta { padding: 6px; font-size: 11px; line-height: 1.35; }
+  .result-photos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .result-photos .photo-card { min-width: 0; padding: 0; color: var(--text); font-size: 11px; text-align: center; }
+  .result-photos .photo-card.ev { border-color: #fbbf24; }
+  .result-photos .photo-card span { display: block; padding: 3px 2px; font-weight: 700; }
+  #photoModal { z-index: 60; }
   .badge-ev {
     display: inline-block; background: var(--ok); color: #052e16;
     font-weight: 800; font-size: 10px; padding: 1px 5px; border-radius: 5px;
@@ -1249,7 +1254,7 @@
     } else if (h.phase === 'goingIn' && h.t > 0.8) {
       setHotelPhase('wait');
       addLog('張り込み開始');
-      showToast('張り込み開始！人違いが2回続くと本物は裏口へ逃げる', 2600);
+      showToast('張り込み開始！2人は服を替えているかも…', 2600);
     } else if (h.phase === 'wait') {
       h.clock += dt * 50;
       if (h.fled) {
@@ -2292,13 +2297,10 @@
     const mins = 22 * 60 + 10 + Math.floor(h.clock);
     const hh = String(Math.floor(mins / 60) % 24).padStart(2, '0'), mm = String(mins % 60).padStart(2, '0');
     const y = H - groundY > 110 ? groundY + 52 : 44;
-    const w = Math.min(W - 20, 300), x = (W - w) / 2;
-    rrect(x, y, w, 50, 8, 'rgba(10,15,26,0.85)', 0);
+    rrect(W / 2 - 60, y, 120, 28, 8, 'rgba(10,15,26,0.85)', 0);
     ctx.textAlign = 'center';
-    ctx.font = 'bold 12px sans-serif'; ctx.fillStyle = '#f9a8d4';
-    ctx.fillText(`${hh}:${mm}　本物の特徴（服や帽子は変わるかも）`, W / 2, y + 19);
-    ctx.font = 'bold 12px sans-serif'; ctx.fillStyle = '#f8fafc';
-    ctx.fillText('茶色のカバン・サングラス・赤いロングヘア', W / 2, y + 39);
+    ctx.font = 'bold 13px sans-serif'; ctx.fillStyle = '#f9a8d4';
+    ctx.fillText(`張り込み ${hh}:${mm}`, W / 2, y + 19);
   }
 
   function draw(forPhoto) {
@@ -2552,11 +2554,12 @@
       <div class="breakdown">
         <div><b>${reason}</b></div>
         <div>今回の合計スコア：<b>${totalScore}点</b></div>
-        <div>証拠写真：<b>${evCount}/4枚</b> ${isPerfect ? '<span class="badge-ev">パーフェクト${PERFECT_RATE}倍！</span>' : ''}</div>
+        <div>証拠写真：<b>${evCount}/4枚</b> ${isPerfect ? '<span class="badge-ev">パーフェクト1.2倍！</span>' : ''}</div>
         ${state.bonus ? `<div>回避ボーナス：+${state.bonus}点</div>` : ''}
         ${hotelLine}
         <div id="saleLine">写真の買取額：<b>${fmtMoney(finalSale)}</b>${rateNote}</div>
       </div>
+      ${photos.length ? `<div style="font-size:12px;color:#94a3b8;margin-bottom:-6px">撮った写真 ${photos.length}枚（タップで拡大）</div><div class="result-photos" id="resultPhotos"></div>` : ''}
       ${finalSale > 0 ? `<button class="primary-btn" id="sellAllBtn">まとめて売る（${fmtMoney(finalSale)}）</button>` : ''}
       ${finalSale > 0 ? `<button class="secondary-btn" id="sellDoubleBtn">ADを見て2倍で売る（${fmtMoney(finalSale*2)}）</button>` : ''}
       ${!isWin && !quit && !finished && !state.usedRevive ? `<button class="secondary-btn" id="reviveBtn">ADを見て警戒度0で続行</button>` : ''}
@@ -2564,6 +2567,17 @@
       <button class="secondary-btn" id="resultShop">探偵ショップ</button>
       <button class="secondary-btn" id="exitBtn">終了して待機画面へ</button>
     `;
+    const strip = document.getElementById('resultPhotos');
+    if (strip) {
+      // Evidence first, best shot leading.
+      photos.slice().sort((a, b) => (b.isEvidence - a.isEvidence) || (b.total - a.total)).forEach(p => {
+        const card = document.createElement('button');
+        card.className = 'photo-card' + (p.isEvidence ? ' ev' : '');
+        card.innerHTML = `<img src="${p.img}" alt="${p.sceneLabel}"><span>${p.isEvidence ? '★ ' : ''}${p.total}点</span>`;
+        card.onclick = () => showPhotoDetail(p);
+        strip.appendChild(card);
+      });
+    }
     const sellAll = document.getElementById('sellAllBtn');
     const sellDouble = document.getElementById('sellDoubleBtn');
     const sellPhotos = (amount, label) => {
@@ -2650,7 +2664,7 @@
         <li><b>撮影</b>：「★今だ！★」の前後だけが証拠になります。通行人に顔を隠されると失敗です。警戒度${THRILL_ALERT}以上で撮ると+20点。</li>
         <li><b>隠れる</b>：「！」が出たらアイテムで隠れよう。撮影のあとにも振り向きます。やり過ごすと自動で出ます。直前で隠れると+${DODGE_BONUS}点（回避ボーナスは1プレイ${DODGE_CAP}点まで）。途中で出れば残りの秒数をすぐ使えます。使い切ると回復待ちです（見られている最中に切れても、その間は持ちこたえます）。</li>
         <li><b>変装</b>：1プレイ1回。${DISGUISE_DUR}秒間見つかりません。</li>
-        <li><b>ホテル</b>：入る・出るの2枚で+${HOTEL_SET_BONUS}点。人違い1回で本物が急ぎ足に、2回で裏口へ逃げます。</li>
+        <li><b>ホテル</b>：入る・出るの2枚で+${HOTEL_SET_BONUS}点。出てくるときは服が変わっていることも。人違い1回で本物が急ぎ足に、2回で裏口へ逃げます。</li>
         <li><b>報酬</b>：結果画面で写真を売ると${CURRENCY}が手に入り、ショップで道具を買えます。失敗すると半額、途中終了は2割です。</li>
       </ul>
       <div class="breakdown">${ITEMS_DEF.map(d => `<div><b>${d.name}</b>（${d.max}秒／回復${d.regen}秒）：${d.desc}</div>`).join('')}</div>
@@ -2828,6 +2842,7 @@
     `;
     document.getElementById('makeCardBtn').onclick = () => downloadSnsCard(p);
     openModal('photoModal');
+    body.scrollTop = 0;
   }
 
   function downloadSnsCard(p) {
