@@ -117,6 +117,7 @@
   .tut-head { display: flex; justify-content: space-between; align-items: center; color: #fbbf24; font-size: 12px; font-weight: 800; margin-bottom: 2px; }
   .tut-head button { pointer-events: auto; }
   .btn.tut-focus { outline: 3px solid #fff; outline-offset: -1px; animation: tutPulse 0.6s infinite alternate; }
+  .btn.guide { outline: 2px solid #fde68a; outline-offset: -1px; animation: tutPulse 0.7s infinite alternate; }
   @keyframes tutPulse { from { box-shadow: 0 0 4px #fde68a; } to { box-shadow: 0 0 18px 4px #fbbf24; } }
 
   /* Game canvas area */
@@ -368,6 +369,97 @@
     .standby { gap: 4px; padding: 4px; }
   }
 
+
+  /* ===== Refreshed UI ===== */
+  .hud { padding: 6px 10px 8px; background: #0e1320; }
+  .hud-top { gap: 8px; }
+  .stats { flex: 1; flex-wrap: nowrap; gap: 6px; }
+  .stat.big { flex: 1; flex-direction: column; align-items: center; gap: 0; background: #161d2f; border: 1px solid var(--border); border-radius: 10px; padding: 3px 2px; font-size: 11px; font-weight: 700; min-width: 0; }
+  .stat.big b { font-size: 20px; line-height: 1.15; font-weight: 900; font-variant-numeric: tabular-nums; }
+  #hudEv { color: #fcd34d; }
+  .hud-btns { display: flex; gap: 4px; }
+  .hud-btns .menu-btn { width: 34px; height: 40px; padding: 0; font-size: 15px; }
+  .alert-row { margin-top: 7px; gap: 8px; }
+  .alert-row .bar-bg { height: 20px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.25); background: #1e293b; }
+  .bar-fill { transition: width 0.08s linear, background-color 0.3s; }
+  .bar-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 8px; color: #fff; font-size: 12px; font-weight: 900; text-shadow: 0 1px 3px #000, 0 0 2px #000; }
+  .alert-val { width: auto; font-size: 13px; font-weight: 900; }
+  .bar-bg.mid { border-color: #fbbf24; }
+  .bar-bg.high { border-color: #fca5a5; animation: alertBlink 0.45s infinite alternate; }
+  @keyframes alertBlink { from { box-shadow: 0 0 0 rgba(239,68,68,0); filter: brightness(0.8); } to { box-shadow: 0 0 12px 2px rgba(239,68,68,0.9); filter: brightness(1.35); } }
+  .sub-stats { display: flex; flex-direction: column; align-items: flex-end; font-size: 10px; line-height: 1.25; }
+  .sub-stats .stat b { font-size: 11px; }
+
+  .controls { padding: 10px 10px calc(10px + env(safe-area-inset-bottom, 0px)); gap: 10px; }
+  .items-row { gap: 8px; }
+  .item-btn { padding: 6px 3px; white-space: nowrap; }
+  .action-row { grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: center; gap: 10px; }
+  .move-group { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .btn-move, .btn-disguise { height: 60px; padding: 4px 2px; }
+  .btn-move span { font-size: 16px; }
+  .btn-disguise { width: 100%; max-width: 96px; justify-self: end; font-size: 12px; }
+  .btn-photo { width: 92px; height: 92px; border-radius: 50%; padding: 4px; font-size: 17px; font-weight: 900; text-align: center; gap: 3px; background: radial-gradient(circle at 35% 30%, #fbbf24, #d97706 70%); border: 4px solid #fde68a; box-shadow: 0 0 0 4px #78350f, 0 6px 16px rgba(0,0,0,0.5); margin: 4px; }
+  .btn-photo::before { content: ''; width: 26px; height: 19px; background: #fff; -webkit-mask: var(--cam) center/contain no-repeat; mask: var(--cam) center/contain no-repeat; --cam: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 19'%3E%3Cpath fill-rule='evenodd' d='M8 0h10l2 3h3a3 3 0 013 3v10a3 3 0 01-3 3H3a3 3 0 01-3-3V6a3 3 0 013-3h3zM13 6a5 5 0 100 10 5 5 0 000-10z'/%3E%3C/svg%3E"); flex-shrink: 0; }
+  .btn-photo.cool, .btn-photo.locked { font-size: 13px; }
+  .btn-photo.cool { box-shadow: 0 0 0 4px #1e293b; }
+  .btn-photo.locked { box-shadow: 0 0 0 4px #450a0a; }
+  .btn-photo.ready { animation: tutPulse 0.3s infinite alternate; }
+
+  .banner { position: absolute; top: 8px; left: 10px; right: 10px; z-index: 3; display: none; text-align: center; pointer-events: none; border-radius: 12px; padding: 7px 10px; font-weight: 900; font-size: 16px; line-height: 1.3; overflow: hidden; background: rgba(15,23,42,0.92); border: 2px solid #64748b; color: #f1f5f9; box-shadow: 0 6px 18px rgba(0,0,0,0.45); }
+  .banner.show { display: block; }
+  .banner small { display: block; font-size: 12px; font-weight: 700; opacity: 0.95; }
+  .banner small:empty { display: none; }
+  .banner.hint { border-color: rgba(245,158,11,0.7); color: #fde68a; font-size: 14px; }
+  .banner.peak { background: #f59e0b; border-color: #fef3c7; color: #1c1003; font-size: 20px; }
+  .banner.warn { background: #b91c1c; border-color: #fecaca; color: #fff; }
+  .banner.safe { background: #14532d; border-color: #86efac; color: #f0fdf4; }
+  .banner.info { border-color: #f472b6; color: #fbcfe8; font-size: 14px; }
+  .banner i { position: absolute; left: 0; bottom: 0; height: 4px; background: #fde68a; }
+  .tut-on .banner { top: auto; bottom: 58px; }
+
+  .standby { background: radial-gradient(ellipse at 50% 35%, #24304f, #070a12 75%); gap: 8px; padding: 10px 16px; overflow-y: auto; justify-content: safe center; }
+  #heroArt { width: 100%; max-width: 360px; flex: 0 1 auto; min-height: 70px; object-fit: contain; border-radius: 16px; border: 1px solid rgba(251,191,36,0.4); box-shadow: 0 10px 30px rgba(0,0,0,0.6); }
+  .standby > * { flex-shrink: 0; }
+  .standby > #heroArt { flex-shrink: 1; }
+  .standby-title { font-size: 26px; letter-spacing: 1px; text-shadow: 0 3px 0 #7c2d12; }
+
+  .steps { display: flex; flex-direction: column; gap: 10px; }
+  .step-card { display: flex; align-items: center; gap: 12px; background: #0f172a; border: 1px solid var(--border); border-radius: 14px; padding: 12px; line-height: 1.5; }
+  .step-card canvas { width: 76px; height: 76px; flex-shrink: 0; border-radius: 10px; }
+  .step-no { color: #fbbf24; font-size: 11px; font-weight: 900; letter-spacing: 1px; }
+  .step-card b.t { display: block; font-size: 16px; margin-bottom: 2px; }
+  details.more { background: #0f172a; border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
+  details.more summary { cursor: pointer; font-weight: 800; }
+  details.more .help-list { margin-top: 10px; }
+  details.more .breakdown { margin-top: 8px; }
+
+  .result-photos { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 10px; padding: 6px 4px 8px; }
+  .result-photos .photo-card { background: #f8f5ec; border: none; border-radius: 2px; padding: 5px 5px 0; color: #1f2937; box-shadow: 0 4px 10px rgba(0,0,0,0.55); position: relative; overflow: visible; transition: transform 0.15s; }
+  .result-photos .photo-card:nth-child(3n+1) { transform: rotate(-2.5deg); }
+  .result-photos .photo-card:nth-child(3n+2) { transform: rotate(1.8deg); }
+  .result-photos .photo-card:nth-child(3n) { transform: rotate(-1deg); }
+  .result-photos .photo-card:active { transform: scale(0.96); }
+  .result-photos .photo-card img { filter: contrast(1.08) saturate(1.1); }
+  .result-photos .photo-card span { padding: 4px 0 6px; font-size: 13px; font-weight: 900; }
+  .result-photos .photo-card.ev::after { content: '証拠'; position: absolute; top: -6px; right: -5px; background: #dc2626; color: #fff; font-size: 10px; font-weight: 900; padding: 1px 5px; border-radius: 3px; transform: rotate(8deg); }
+  .result-photos .photo-card:not(.ev) img { filter: grayscale(0.6); }
+  @media (max-height: 560px) {
+    .js-ready .hud { padding: 3px 8px 4px; }
+    .stat.big { flex-direction: row; justify-content: center; align-items: baseline; gap: 4px; }
+    .stat.big b { font-size: 15px; }
+    .hud-btns .menu-btn { height: 28px; }
+    .js-ready .alert-row { margin-top: 4px; }
+    .sub-stats { flex-direction: row; gap: 6px; }
+    .js-ready .controls { gap: 6px; }
+    .btn-move, .btn-disguise { height: 44px; }
+    .btn-photo { width: 68px; height: 68px; font-size: 13px; border-width: 3px; margin: 2px; }
+    .btn-photo::before { display: none; }
+    .banner { top: 4px; padding: 3px 8px; font-size: 13px; }
+    .banner.peak { font-size: 15px; }
+    .standby-title { font-size: 18px; }
+    .standby .primary-btn, .standby .secondary-btn { padding: 6px; }
+  }
+
   /* Fatal error overlay */
   #errorOverlay {
     position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 9999;
@@ -438,20 +530,22 @@
   <div class="hud" id="hud">
     <div class="hud-top">
       <div class="stats">
-        <span class="stat">距離<b id="hudDist">140</b></span>
-        <span class="stat">証拠<b id="hudEv">0/4</b></span>
-        <span class="stat">進行<b id="hudProg">0%</b></span>
-        <span class="stat">ベスト<b id="hudBest">0</b></span>
-        <span class="stat">所持<b id="hudMoney">0G</b></span>
+        <span class="stat big">距離<b id="hudDist">140</b></span>
+        <span class="stat big">証拠<b id="hudEv">0/4</b></span>
+        <span class="stat big">進行<b id="hudProg">0%</b></span>
       </div>
-      <button class="menu-btn" id="btnMenu">メニュー</button>
+      <div class="hud-btns">
+        <button class="menu-btn" id="btnPause" aria-label="一時停止" title="一時停止">Ⅱ</button>
+        <button class="menu-btn" id="btnQuit" aria-label="終了" title="終了">✕</button>
+        <button class="menu-btn" id="btnMenu" aria-label="メニュー" title="メニュー">☰</button>
+      </div>
     </div>
     <div class="alert-row">
-      <span class="alert-label">警戒度</span>
-      <div class="bar-bg"><div class="bar-fill" id="alertFill"></div></div>
-      <span class="alert-val" id="alertVal">0</span>
-      <button class="menu-btn" id="btnPause">一時停止</button>
-      <button class="menu-btn" id="btnQuit">終了</button>
+      <div class="bar-bg" id="alertBar"><div class="bar-fill" id="alertFill"></div><div class="bar-text"><span>警戒度</span><span class="alert-val" id="alertVal">0</span></div></div>
+      <div class="sub-stats">
+        <span class="stat">所持<b id="hudMoney">0G</b></span>
+        <span class="stat">ベスト<b id="hudBest">0</b></span>
+      </div>
     </div>
   </div>
 
@@ -471,7 +565,7 @@
       </div>
     </div>
     <div class="lose-vignette" id="loseVignette"></div>
-    <div class="hint-pill" id="hintPill">そろそろ何か起きそう…</div>
+    <div class="banner" id="banner" role="status"><span id="bannerMain"></span><small id="bannerSub"></small><i id="bannerBar"></i></div>
     <div class="flash" id="flash"></div>
     <div class="toast" id="toast"></div>
     <div class="tut-panel" id="tutPanel" aria-live="polite">
@@ -479,6 +573,7 @@
       <div id="tutText"></div>
     </div>
     <div class="standby" id="standby">
+      <canvas id="heroArt" width="720" height="440" aria-label="探偵がターゲットを尾行するイラスト"></canvas>
       <div class="standby-title">激写！尾行探偵</div>
       <div class="standby-text" id="standbyText">ゲームを終了しました</div>
       <button class="primary-btn" id="btnStart">スタート</button>
@@ -499,8 +594,10 @@
       <button class="item-btn"><div><svg class="vend-icon" viewBox="0 0 12 16" aria-hidden="true"><rect x="0.5" y="0.5" width="11" height="15" rx="1.5" fill="#ef4444"/><rect x="2" y="2" width="8" height="7" rx="0.6" fill="#e0f2fe"/><rect x="2.8" y="3" width="1.6" height="2.2" fill="#f59e0b"/><rect x="5.2" y="3" width="1.6" height="2.2" fill="#22c55e"/><rect x="7.6" y="3" width="1.6" height="2.2" fill="#3b82f6"/><rect x="2.8" y="6" width="1.6" height="2.2" fill="#3b82f6"/><rect x="5.2" y="6" width="1.6" height="2.2" fill="#ef4444"/><rect x="7.6" y="6" width="1.6" height="2.2" fill="#f59e0b"/><rect x="8" y="10" width="2" height="1.4" fill="#fff"/><rect x="2.5" y="12.3" width="7" height="2" fill="#1f2937"/></svg> 自販機</div><div class="item-gauge"><div class="item-gauge-fill"></div></div></button>
     </div>
     <div class="action-row">
-      <button class="btn btn-move" id="btnBack"><span>◀</span>戻る</button>
-      <button class="btn btn-move" id="btnFwd"><span>▶</span>進む</button>
+      <div class="move-group">
+        <button class="btn btn-move" id="btnBack"><span>◀</span>戻る</button>
+        <button class="btn btn-move" id="btnFwd"><span>▶</span>進む</button>
+      </div>
       <button class="btn btn-photo" id="btnPhoto">写真</button>
       <button class="btn btn-disguise" id="btnDisguise">変装する</button>
     </div>
@@ -688,10 +785,10 @@
   // Leaving cover keeps the remaining time; an item recharges only once used up.
   const MIN_REMAIN = 0.5;
   const ITEMS_DEF = [
-    { id: 'news', name: '新聞', max: 3, regen: 16, calm: 8, tag: '撮影OK', desc: '隠れたまま撮影できる（点数7割）。撮ると使い切り', icon: '📰' },
-    { id: 'box', name: '段ボール', max: 4, regen: 18, calm: 20, tag: '警戒↓↓', desc: '警戒度がすばやく下がる', icon: '📦' },
-    { id: 'bush', name: '植木', max: 2.5, regen: 12, calm: 10, tag: '回復早い', desc: '使い切っても回復が早い', icon: '🌿' },
-    { id: 'vend', name: '自販機', max: 2.5, regen: 24, calm: 12, bonus: 20, tag: '回避+20', desc: 'ここで視線をやり過ごすと+20点', icon: '<svg class="vend-icon" viewBox="0 0 12 16" aria-hidden="true"><rect x="0.5" y="0.5" width="11" height="15" rx="1.5" fill="#ef4444"/><rect x="2" y="2" width="8" height="7" rx="0.6" fill="#e0f2fe"/><rect x="2.8" y="3" width="1.6" height="2.2" fill="#f59e0b"/><rect x="5.2" y="3" width="1.6" height="2.2" fill="#22c55e"/><rect x="7.6" y="3" width="1.6" height="2.2" fill="#3b82f6"/><rect x="2.8" y="6" width="1.6" height="2.2" fill="#3b82f6"/><rect x="5.2" y="6" width="1.6" height="2.2" fill="#ef4444"/><rect x="7.6" y="6" width="1.6" height="2.2" fill="#f59e0b"/><rect x="8" y="10" width="2" height="1.4" fill="#fff"/><rect x="2.5" y="12.3" width="7" height="2" fill="#1f2937"/></svg>' }
+    { id: 'news', name: '新聞', max: 3, regen: 16, calm: 12, tag: '撮影OK', desc: '隠れたまま撮影できる（点数7割）。撮ると使い切り', icon: '📰' },
+    { id: 'box', name: '段ボール', max: 4, regen: 18, calm: 25, tag: '警戒↓↓', desc: '警戒度がすばやく下がる', icon: '📦' },
+    { id: 'bush', name: '植木', max: 2.5, regen: 12, calm: 14, tag: '回復早い', desc: '使い切っても回復が早い', icon: '🌿' },
+    { id: 'vend', name: '自販機', max: 2.5, regen: 24, calm: 15, bonus: 20, tag: '回避+20', desc: 'ここで視線をやり過ごすと+20点', icon: '<svg class="vend-icon" viewBox="0 0 12 16" aria-hidden="true"><rect x="0.5" y="0.5" width="11" height="15" rx="1.5" fill="#ef4444"/><rect x="2" y="2" width="8" height="7" rx="0.6" fill="#e0f2fe"/><rect x="2.8" y="3" width="1.6" height="2.2" fill="#f59e0b"/><rect x="5.2" y="3" width="1.6" height="2.2" fill="#22c55e"/><rect x="7.6" y="3" width="1.6" height="2.2" fill="#3b82f6"/><rect x="2.8" y="6" width="1.6" height="2.2" fill="#3b82f6"/><rect x="5.2" y="6" width="1.6" height="2.2" fill="#ef4444"/><rect x="7.6" y="6" width="1.6" height="2.2" fill="#f59e0b"/><rect x="8" y="10" width="2" height="1.4" fill="#fff"/><rect x="2.5" y="12.3" width="7" height="2" fill="#1f2937"/></svg>' }
   ];
 
   const SCENES_DEF = [
@@ -701,6 +798,7 @@
     { at: 88, type: 'hotelIn', label: '2人でホテルへ！' }
   ];
   const HOTEL_RATE = 0.6;      // each hotel photo alone is worth less
+  const HOTEL_OUT_RATE = 0.8;  // picking the right couple is harder
   const HOTEL_SET_BONUS = 60; // both entering and leaving captured
   const WRONG_PENALTY = 50;
 
@@ -764,7 +862,6 @@
     if (el.parentNode !== host) host.appendChild(el);
     el.classList.toggle('over', over);
     // Keep the stakeout clue panel uncovered.
-    el.classList.toggle('top', !!state.hotel && H * 0.62 > 260);
     el.classList.add('show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove('show'), ms);
@@ -863,7 +960,7 @@
   // ===== Canvas =====
   const app = document.getElementById('app');
   const canvas = document.getElementById('game');
-  const ctx = canvas.getContext('2d');
+  let ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas 2D を初期化できませんでした');
   let W = 380, H = 400;
   let lastDpr = 0;
@@ -1008,6 +1105,12 @@
   };
 
   const currentItem = () => state.items.find(x => x.id === state.hidingItem);
+  function clearCover() {
+    state.hidingItem = null;
+    state.burst = null;
+    state.hintShow = false;
+    renderItems();
+  }
   function leaveCover(why, useUp) {
     const it = currentItem();
     if (!it) return;
@@ -1164,7 +1267,7 @@
     sfx.warn();
   }
   function getSpotted(ratio, msg) {
-    const dmg = Math.round(lerp(20, 50, closeness()) * ratio);
+    const dmg = Math.round(lerp(15, 30, closeness()) * ratio);
     state.spotted = true;
     state.alert += dmg;
     state.stun = STUN_TIME;
@@ -1174,10 +1277,15 @@
     showToast(`${msg} 警戒度+${dmg}`, 1400);
   }
   function photoBlock() {
-    if (state.stun > 0) return { label: '動揺中', msg: '見つかった直後は撮れない！', locked: true };
-    if (state.hidingItem && state.hidingItem !== 'news') return { label: '撮影不可', msg: '隠れたまま撮れるのは新聞だけ！同じアイテムを押して出よう' };
-    if (state.turnState === 'look' && state.disguiseTimer <= 0) return { label: '撮影不可', msg: '見られている間は撮れない！', locked: true };
-    if (state.hotel && !state.activeScene) return { label: '待機中', msg: '今は撮る相手がいない…' };
+    if (state.stun > 0) return { label: `動揺 ${state.stun.toFixed(1)}s`, msg: '見つかった直後は撮れない！', why: `見つかって動揺中…あと${state.stun.toFixed(1)}秒`, locked: true };
+    if (state.hotel && state.hotel.phase === 'glance') return { label: '様子見', msg: '周囲を確認中。やり過ごしたら撮れる！', why: '周囲を確認中…このあと撮影できる' };
+    if (state.turnState === 'look' && state.disguiseTimer <= 0) return { label: '見られてる', msg: '見られている間は撮れない！', why: '見られている間は撮れない', locked: true };
+    if (state.hidingItem && state.hidingItem !== 'news') return { label: '隠れ中', msg: '隠れたまま撮れるのは新聞だけ！同じアイテムを押して出よう', why: '隠れ中は撮れない！「出る」を押そう' };
+    if (state.hotel && !state.activeScene) {
+      const ph = state.hotel.phase;
+      if (ph === 'wait' || ph === 'leave') return { label: '待機中', msg: '誰かが出てくるのを待とう', why: '' };
+      return { label: '撮影終了', msg: 'この場面の撮影は終わった', why: '' };
+    }
     return null;
   }
 
@@ -1237,6 +1345,8 @@
   function updateHotel(dt) {
     const h = state.hotel;
     h.t += dt;
+    if (h.phase === 'wait') h.clock += dt * 50;
+    else if (h.phase === 'exit' || h.phase === 'leave') h.clock += dt * 6;
     const sc = state.activeScene;
     if (sc) sc.timer += dt;
     const expired = sc && sc.timer >= sc.dur;
@@ -1244,6 +1354,7 @@
 
     if (h.phase === 'glance' && state.turnState === 'idle') {
       setHotelPhase('enter');
+      state.photoCool = 0;
       openHotelScene('hotelIn', '2人でホテルへ！', 1.0, 2.5, 3.5);
       addLog('決定的場面開始: 2人でホテルへ！');
     } else if (h.phase === 'enter' && !state.activeScene) {
@@ -1256,12 +1367,12 @@
       addLog('張り込み開始');
       showToast('張り込み開始！2人は服を替えているかも…', 2600);
     } else if (h.phase === 'wait') {
-      h.clock += dt * 50;
       if (h.fled) {
         if (h.t > 2) setHotelPhase('done');
-      } else if (h.t > (h.idx < 0 ? 2.4 : 0.8)) {
+      } else if (h.t > (h.idx < 0 ? 3.2 : 0.8)) {
         h.idx++;
         h.couple = h.lineup[h.idx];
+        state.photoCool = 0;
         setHotelPhase('exit');
         // A mistake puts the real couple on guard, so they hurry past.
         const wary = h.couple.real && h.wrong > 0;
@@ -1305,9 +1416,9 @@
     // Frame the target, zooming in further the closer the shot was taken.
     const k = canvas.width / W;
     const cs = charScale();
-    const size = Math.min(canvas.width, canvas.height, (hotel ? lerp(320, 190, closeness()) : lerp(320, 170, closeness())) * cs * k);
+    const size = Math.min(canvas.width, canvas.height, (hotel ? lerp(230, 150, closeness()) : lerp(250, 160, closeness())) * cs * k);
     const focusX = (stageLayout().targetX + (hotel ? 20 : 10)) * k;
-    const focusY = (H * 0.62 - (hotel ? 75 : 50) * cs) * k;
+    const focusY = (H * 0.62 - 50 * cs) * k;
     const sx = Math.max(0, Math.min(canvas.width - size, focusX - size / 2));
     const sy = Math.max(0, Math.min(canvas.height - size, focusY - size / 2));
     draw(true);
@@ -1461,10 +1572,11 @@
     const isEvidence = timingScore >= NEAR_SCORE && !faceHidden;
     const coverRate = fromCover && isScene ? 0.7 : 1;
     let total = wrong ? -WRONG_PENALTY : Math.round(raw * coverRate);
-    let setBonus = 0;
+    let setBonus = 0, hotelRate = HOTEL_RATE;
     if (isHotel && !wrong) {
       const entering = state.activeScene.type === 'hotelIn';
-      total = Math.round(raw * HOTEL_RATE * coverRate);
+      hotelRate = entering ? HOTEL_RATE : HOTEL_OUT_RATE;
+      total = Math.round(raw * hotelRate * coverRate);
       if (isEvidence) {
         if (entering) hotel.inShot = true;
         else {
@@ -1490,7 +1602,7 @@
       total, price, isEvidence, isPeak, isScene,
       disguiseBonus, thrillBonus, faceHidden,
       timingScore, faceScore, distScore,
-      hotel: isHotel && !wrong, wrong, setBonus, raw, coverRate, burstCount,
+      hotel: isHotel && !wrong, wrong, setBonus, hotelRate, raw, coverRate, burstCount,
       caption,
       sceneLabel: wrong ? '人違いのカップル' : isHotel ? (state.activeScene.type === 'hotelIn' ? 'ホテルに入る2人' : 'ホテルを出る2人') : isScene ? state.activeScene.label : 'ただの街並み',
       sold: !!state.tut
@@ -1574,6 +1686,7 @@
       safeSet(KEY_TUTORIAL, '1');
       state.running = false;
       moveDir = 0;
+      clearCover();
       photos = [];
       document.getElementById('toast').classList.remove('show');
       document.getElementById('resultTitle').textContent = 'チュートリアル完了！';
@@ -1614,13 +1727,11 @@
     state.lostTimer = 0;
     state.dist = Math.max(70, Math.min(185, state.dist));
     if (state.turnState === 'idle') state.turnTimer = 1e9;
-    const held = currentItem();
-    if (held) held.remain = Math.max(held.remain, 1.2); // practice items never run out
     if (step === 'fwd' && state.dist <= 125) next();
     else if (step === 'back' && state.dist >= 150) next();
     else if ((step === 'ready' || step === 'ready2') && tu.t > 1.2) next();
     else if (step === 'hide' || step === 'hide2') {
-      if (state.hidingItem) { state.turnTimer = Math.min(state.turnTimer, 0.4); next(); }
+      if (state.hidingItem) { currentItem().remain = currentItem().max; state.turnTimer = Math.min(state.turnTimer, 0.4); next(); }
       else state.turnTimer = Math.max(state.turnTimer, 0.5);
     } else if (step === 'look' || step === 'look2') {
       if (state.turnState === 'look' && !tu.held) { tu.held = true; state.turnTimer = 1.6; }
@@ -1714,7 +1825,8 @@
     let needRenderItems = false;
     state.items.forEach(it => {
       if (state.hidingItem === it.id) {
-        it.remain -= dt;
+        // Practice items drain slowly so they last through the lesson.
+        it.remain -= state.tut ? dt * it.max / 6 : dt;
         needRenderItems = true;
         // Cover that was up when the look began holds until the look ends.
         if (it.remain <= 0 && state.turnState === 'look') it.remain = 0;
@@ -1738,8 +1850,13 @@
     const targetInside = !!state.hotel && (state.hotel.phase === 'wait' || state.hotel.phase === 'leave' || state.hotel.phase === 'gone' ||
       (state.hotel.phase === 'exit' && !state.hotel.couple.real));
 
-    if (!isTooFar && !state.hidingItem && !state.hotel) {
+    if (!isTooFar && !state.hotel) {
       state.prog += dt * PROG_SPEED;
+      // The next scene waits until the player steps out of cover.
+      if (state.hidingItem) {
+        const nx = state.scenes.find(x => x.state === 'wait');
+        if (nx && state.prog > nx.at) state.prog = Math.max(nx.at, state.prog - dt * PROG_SPEED);
+      }
     }
 
     // Lost timer
@@ -1761,7 +1878,7 @@
         // Lingering close by steadily arouses suspicion.
         if (!targetInside) state.alert += dt * lerp(2, 6, (RISK_LINE - Math.max(SAFE_MIN, state.dist)) / (RISK_LINE - SAFE_MIN));
       }
-      else if (!isTooFar) state.alert -= dt * lerp(3, 6, Math.min(1, (state.dist - RISK_LINE) / (SAFE_MAX - RISK_LINE)));
+      else if (!isTooFar) state.alert -= dt * lerp(4, 8, Math.min(1, (state.dist - RISK_LINE) / (SAFE_MAX - RISK_LINE)));
     }
 
     // Turn back
@@ -1805,7 +1922,7 @@
     } else if (state.turnState === 'look' && exposed) {
       // Staying in sight, or stepping out mid-look, keeps raising suspicion.
       if (!state.spotted) getSpotted(0.65, 'まだ見られてる！');
-      state.alert += dt * 5;
+      state.alert += dt * 3;
     }
 
     state.alert = Math.max(0, Math.min(100, state.alert));
@@ -1847,11 +1964,11 @@
         state.hintShow = true;
         if (sc.type === 'hotelIn') state.hintText = 'この先にホテルがある…';
       }
-      if (sc.type === 'hotelIn' && sc.state === 'wait' && state.prog >= sc.at && state.turnState === 'idle') {
+      if (sc.type === 'hotelIn' && sc.state === 'wait' && state.prog >= sc.at && state.turnState === 'idle' && !state.hidingItem) {
         startHotel(sc);
         break;
       }
-      if (sc.state === 'wait' && state.prog >= sc.at && state.turnState === 'idle') {
+      if (sc.state === 'wait' && state.prog >= sc.at && state.turnState === 'idle' && !state.hidingItem) {
         sc.state = 'active';
         sc.timer = 0;
         const extra = state.disguiseTimer > 0 ? 0.8 : 0;
@@ -1901,6 +2018,7 @@
   function updateHUD() {
     const inTut = !!state.tut && state.running;
     document.getElementById('tutPanel').classList.toggle('show', inTut);
+    document.getElementById('stageWrap').classList.toggle('tut-on', inTut);
     if (!inTut) {
       document.getElementById('btnFwd').classList.remove('tut-focus');
       document.getElementById('btnBack').classList.remove('tut-focus');
@@ -1919,7 +2037,10 @@
 
     const af = document.getElementById('alertFill');
     af.style.width = `${state.alert}%`;
-    af.style.background = state.alert >= 80 ? '#ef4444' : state.alert >= 50 ? '#f59e0b' : '#22c55e';
+    af.style.background = `hsl(${Math.round(130 - 130 * Math.min(1, state.alert / 75))}, 80%, 42%)`;
+    const bar = document.getElementById('alertBar');
+    bar.classList.toggle('mid', state.alert >= 40 && state.alert < 70);
+    bar.classList.toggle('high', state.alert >= 70);
     document.getElementById('alertVal').textContent = Math.round(state.alert);
 
     const bp = document.getElementById('btnPhoto');
@@ -1928,7 +2049,10 @@
     bp.classList.toggle('cool', block ? !block.locked : state.photoCool > 0);
     const bpText = state.burst ? `連写 ${state.burst.count}/${state.burst.max}` : block ? block.label : state.photoCool > 0 ? `${state.photoCool.toFixed(1)}s` : burstShots() > 1 ? `${burstShots()}連写` : '写真';
     if (bp.textContent !== bpText) bp.textContent = bpText;
+    const asc = state.activeScene;
+    bp.classList.toggle('ready', !!asc && !block && state.photoCool <= 0 && asc.type !== 'hotelOut' && asc.timer >= asc.peakStart && asc.timer <= asc.peakEnd);
 
+    document.getElementById('btnFwd').classList.toggle('guide', isPlaying() && !!state.hotel && state.hotel.phase === 'wait' && state.dist >= RISK_LINE);
     const urgent = isPlaying() && state.turnState !== 'idle' && !state.hidingItem && state.disguiseTimer <= 0;
     state.items.forEach(it => itemEls[it.id].btn.classList.toggle('urgent', urgent && !it.cooling));
 
@@ -1941,10 +2065,55 @@
     const bdHtml = (state.disguiseTimer > 0 ? `変装中<br>${state.disguiseTimer.toFixed(0)}s` : canDisguise ? `変装する<br>残${state.disguisesLeft}回` : '変装<br>使用済み') + adTag;
     if (bdHtml !== lastDisguiseHtml) { bd.innerHTML = bdHtml; lastDisguiseHtml = bdHtml; }
 
-    const pill = document.getElementById('hintPill');
-    pill.classList.toggle('show', state.hintShow);
-    if (state.hintShow && pill.textContent !== state.hintText) pill.textContent = state.hintText;
+    updateBanner(block);
     document.getElementById('albumCount').textContent = photos.length;
+  }
+
+  // All event and warning text lives in one banner above the characters.
+  let lastBanner = '';
+  function updateBanner(block) {
+    const sc = state.activeScene, h = state.hotel;
+    let kind = '', main = '', sub = '', pct = 0;
+    const exposed = !state.hidingItem && state.disguiseTimer <= 0;
+    if (state.running) {
+      if (state.turnState === 'warn' && state.disguiseTimer <= 0) {
+        kind = exposed ? 'warn' : 'safe';
+        main = exposed ? '！ 隠れろ！' : '隠れた！このまま待とう';
+        sub = h && h.phase === 'glance' ? '周囲を確認中…このあと撮影できる' : state.heard ? '今の音は…？' : 'ターゲットが振り向きそう';
+        pct = Math.max(0, state.turnTimer / state.warnDur);
+      } else if (state.turnState === 'look' && state.disguiseTimer <= 0) {
+        kind = state.spotted ? 'warn' : 'safe';
+        main = state.spotted ? '誰だ！？ 見つかった！' : '…気のせいか？';
+        sub = h && h.phase === 'glance' ? 'このあと撮影できる' : state.spotted ? 'しばらく撮影できない' : 'うまくやり過ごした';
+      } else if (sc) {
+        const peak = sc.type !== 'hotelOut' && sc.timer >= sc.peakStart && sc.timer <= sc.peakEnd;
+        kind = peak ? 'peak' : sc.type === 'hotelOut' ? 'info' : 'event';
+        main = peak ? '★ 今だ！ ★' : sc.label;
+        sub = block ? block.why : state.photoCool > 0 ? `カメラ準備中…あと${state.photoCool.toFixed(1)}秒` : sc.type === 'hotelOut' ? '本物の2人だけを撮れ！' : '';
+      } else if (state.dist > SAFE_MAX && !h) {
+        kind = 'warn'; main = `見失うまで${Math.max(0, LOST_LIMIT - state.lostTimer).toFixed(1)}秒！`; sub = '「進む ▶」で近づこう';
+      } else if (state.dist < SAFE_MIN && !(h && h.phase === 'wait')) {
+        kind = 'warn'; main = '近すぎる！'; sub = '「◀ 戻る」で離れよう';
+      } else if (state.hintShow) {
+        kind = h ? 'info' : 'hint'; main = state.hintText;
+        if (h) {
+          const mins = 22 * 60 + 10 + Math.floor(h.clock);
+          const pad = n => (n < 10 ? '0' : '') + n;
+          sub = `張り込み ${pad(Math.floor(mins / 60) % 24)}${Math.floor(state.time * 2) % 2 ? ':' : ' '}${pad(mins % 60)}`;
+        }
+      } else if (state.pace !== 0 && !h && !state.hidingItem) {
+        kind = 'event'; main = state.pace > 0 ? 'ターゲットが早歩き！' : 'ターゲットがゆっくり…';
+      }
+      if (state.tut) sub = '';
+    }
+    const key = kind + main + sub;
+    if (key !== lastBanner) {
+      lastBanner = key;
+      document.getElementById('banner').className = kind ? `banner show ${kind}` : 'banner';
+      document.getElementById('bannerMain').textContent = main;
+      document.getElementById('bannerSub').textContent = sub;
+    }
+    document.getElementById('bannerBar').style.width = `${Math.round(pct * 100)}%`;
   }
 
   // ===== Drawing =====
@@ -1955,12 +2124,12 @@
     return { targetX, scale };
   }
 
-  function charScale() { return Math.max(0.6, Math.min(1.15, (H * 0.62) / 190)); }
+  function charScale() { return Math.max(0.6, Math.min(1.3, (H * 0.62) / 190)); }
 
   function drawLabel(text, x, y, color) {
     const half = ctx.measureText(text).width / 2 + 6;
     const cx = Math.max(half, Math.min(W - half, x));
-    if (state.hotel && y < H * 0.62) {
+    if (y > 0) {
       ctx.fillStyle = 'rgba(10,15,26,0.8)';
       ctx.fillRect(cx - half, y - 14, half * 2, 19);
     }
@@ -2249,11 +2418,10 @@
   }
 
   // Returns the lead character's look, or null when nobody is drawn by the caller.
-  function drawHotelPeople(targetX, footY, cs, forPhoto, labelY) {
+  function drawHotelPeople(targetX, footY, cs) {
     const h = state.hotel;
     const gap = 40 * Math.min(cs, 1);
     const doorX = targetX + 20;
-    const reacting = state.turnState !== 'idle';
     const lead = h.couple ? h.couple.a : LOOKS.target;
     const mate = h.couple ? h.couple.b : LOOKS.partner;
     const bag = h.couple ? h.couple.bag : true;
@@ -2264,7 +2432,6 @@
       drawPerson(ax, footY, cs * size, dirA, lead, { ...o, briefcase: bag });
       ctx.restore();
     };
-    const sc = state.activeScene;
     let carry = null;
     if (h.phase === 'glance' || h.phase === 'react' || h.phase === 'after') {
       drawPerson(targetX + gap, footY, cs, -1, mate);
@@ -2282,25 +2449,70 @@
       const k = Math.min(1, h.t / (h.phase === 'leave' ? 0.5 : 1.0));
       pair(targetX + k * 90, targetX + gap + k * 90, 1, 1, 1 - k, 1, 1);
     }
-    if (sc && !reacting) {
-      ctx.font = 'bold 13px sans-serif';
-      const isPeak = sc.timer >= sc.peakStart && sc.timer <= sc.peakEnd;
-      if (sc.type === 'hotelIn') drawLabel(isPeak ? '★今だ！★' : sc.label, doorX, labelY, isPeak ? '#f59e0b' : '#e2e8f0');
-      else if (!forPhoto) drawLabel(sc.label, doorX, labelY, '#e2e8f0');
-    }
     return carry;
   }
 
-  function drawStakeoutInfo(groundY) {
-    const h = state.hotel;
-    if (['wait', 'exit', 'leave'].indexOf(h.phase) < 0) return;
-    const mins = 22 * 60 + 10 + Math.floor(h.clock);
-    const hh = String(Math.floor(mins / 60) % 24).padStart(2, '0'), mm = String(mins % 60).padStart(2, '0');
-    const y = H - groundY > 110 ? groundY + 52 : 44;
-    rrect(W / 2 - 60, y, 120, 28, 8, 'rgba(10,15,26,0.85)', 0);
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 13px sans-serif'; ctx.fillStyle = '#f9a8d4';
-    ctx.fillText(`張り込み ${hh}:${mm}`, W / 2, y + 19);
+  const hash = n => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };
+  // Layered skyline with parallax and a street drawn in perspective.
+  function drawBackdrop(w, gy, h, scroll, cs) {
+    const sky = ctx.createLinearGradient(0, 0, 0, gy);
+    sky.addColorStop(0, '#070b1c'); sky.addColorStop(0.6, '#1b2145'); sky.addColorStop(1, '#4a3560');
+    ctx.fillStyle = sky; ctx.fillRect(-10, -10, w + 20, gy + 10);
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    for (let i = 0; i < 24; i++) ctx.fillRect(hash(i) * w, hash(i + 50) * gy * 0.6, 1.5, 1.5);
+    oval(w * 0.24, gy * 0.36, 16 * cs, 16 * cs, '#f1e7c8', 0);
+    oval(w * 0.24 + 7 * cs, gy * 0.36 - 4 * cs, 14 * cs, 14 * cs, '#121733', 0);
+    const base = gy - 8;
+    const layer = (speed, step, minH, varH, col, win, seed, depth) => {
+      const off = scroll * speed, st = step * cs;
+      for (let i = Math.floor(off / st) - 1; i * st - off < w + st; i++) {
+        const x = i * st - off, bw = st * (0.72 + hash(i + seed) * 0.22);
+        const bh = Math.min(gy * 0.95, (minH + hash(i * 3 + seed) * varH) * cs), top = base - bh;
+        if (depth) poly([x + bw, top, x + bw + 8 * cs, top + 6 * cs, x + bw + 8 * cs, base, x + bw, base], 'rgba(5,8,18,0.9)', 0);
+        ctx.fillStyle = col; ctx.fillRect(x, top, bw, bh);
+        if (hash(i + seed * 2) > 0.7) ctx.fillRect(x + bw / 2 - 1, top - 12 * cs, 2, 12 * cs);
+        if (win) {
+          const cw = 11 * cs, chh = 15 * cs;
+          for (let yy = top + 8 * cs, rI = 0; yy < base - 14 * cs; yy += chh, rI++)
+            for (let xx = x + 6 * cs, cI = 0; xx < x + bw - 9 * cs; xx += cw, cI++)
+              if (hash(i * 31 + rI * 7 + cI * 13 + seed) > 0.62) { ctx.fillStyle = win; ctx.fillRect(xx, yy, 6 * cs, 8 * cs); }
+        }
+      }
+    };
+    layer(0.15, 46, 110, 110, '#2c2c55', 'rgba(196,181,253,0.18)', 11, false);
+    layer(0.4, 62, 80, 90, '#1b2040', 'rgba(125,211,252,0.25)', 23, true);
+    layer(0.75, 90, 50, 80, '#10162b', 'rgba(251,191,36,0.38)', 37, true);
+    // street lamps
+    const ls = 190 * cs, lo = scroll % ls;
+    for (let x = -lo + ls * 0.5; x < w + 40; x += ls) {
+      const lh = 120 * cs;
+      const g = ctx.createRadialGradient(x + 10 * cs, base - lh, 0, x + 10 * cs, base - lh, 46 * cs);
+      g.addColorStop(0, 'rgba(253,224,140,0.45)'); g.addColorStop(1, 'rgba(253,224,140,0)');
+      ctx.fillStyle = g; ctx.fillRect(x - 40 * cs, base - lh - 50 * cs, 100 * cs, 100 * cs);
+      ctx.fillStyle = '#3b4560'; ctx.fillRect(x - 1.5, base - lh, 3, lh); ctx.fillRect(x, base - lh, 12 * cs, 3);
+      ctx.fillStyle = '#fde68a'; ctx.fillRect(x + 6 * cs, base - lh + 2, 9 * cs, 4);
+    }
+    // sidewalk in perspective
+    const depthY = h - gy, curb = gy + Math.min(depthY * 0.42, 70), vx = w / 2;
+    const spread = y => 1 + (y - base) / Math.max(60, depthY) * 1.3;
+    const px = (x, y) => vx + (x - vx) * spread(y);
+    const sw = ctx.createLinearGradient(0, base, 0, curb);
+    sw.addColorStop(0, '#3a4258'); sw.addColorStop(1, '#4b546b');
+    ctx.fillStyle = sw; ctx.fillRect(-10, base, w + 20, curb - base);
+    const tile = 40, to = scroll % tile;
+    ctx.strokeStyle = 'rgba(15,23,42,0.35)'; ctx.lineWidth = 1; ctx.beginPath();
+    for (let x = -to - tile * 4; x < w + tile * 4; x += tile) { ctx.moveTo(x, base); ctx.lineTo(px(x, curb), curb); }
+    [0.25, 0.58].forEach(k => { const y = base + (curb - base) * k; ctx.moveTo(0, y); ctx.lineTo(w, y); });
+    ctx.stroke();
+    ctx.fillStyle = '#7b8499'; ctx.fillRect(-10, curb, w + 20, 3);
+    ctx.fillStyle = '#262c3b'; ctx.fillRect(-10, curb + 3, w + 20, 5);
+    // road
+    const rd = ctx.createLinearGradient(0, curb, 0, h);
+    rd.addColorStop(0, '#1a1f2c'); rd.addColorStop(1, '#0d1018');
+    ctx.fillStyle = rd; ctx.fillRect(-10, curb + 8, w + 20, h - curb);
+    const ly = curb + (h - curb) * 0.5, lh2 = Math.max(3, (h - curb) * 0.07), dash = 90, d0 = scroll % dash;
+    for (let x = -d0 - dash * 3; x < w + dash * 3; x += dash)
+      poly([px(x, ly), ly, px(x + 45, ly), ly, px(x + 45, ly + lh2), ly + lh2, px(x, ly + lh2), ly + lh2], 'rgba(226,232,240,0.35)', 0);
   }
 
   function draw(forPhoto) {
@@ -2313,33 +2525,8 @@
       ctx.translate(Math.sin(state.time * 90) * m, Math.cos(state.time * 70) * m * 0.6);
     }
 
-    // Night sky
-    const grad = ctx.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0, '#0b1224');
-    grad.addColorStop(0.65, '#172038');
-    grad.addColorStop(1, '#111827');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, W, H);
-
-    // Buildings silhouette
-    ctx.fillStyle = '#0d1528';
-    const scroll = (state.prog * 14) % 120;
-    for (let x = -scroll; x < W + 120; x += 60) {
-      const bh = 80 + ((Math.floor((x + scroll) / 60) * 37) % 60);
-      ctx.fillRect(x, H * 0.62 - bh, 52, bh);
-      // windows
-      ctx.fillStyle = 'rgba(251,191,36,0.22)';
-      ctx.fillRect(x + 10, H * 0.62 - bh + 14, 10, 12);
-      ctx.fillRect(x + 30, H * 0.62 - bh + 34, 10, 12);
-      ctx.fillStyle = '#0d1528';
-    }
-
-    // Street ground
     const groundY = H * 0.62;
-    ctx.fillStyle = '#1f2937';
-    ctx.fillRect(0, groundY, W, H - groundY);
-    ctx.fillStyle = '#334155';
-    ctx.fillRect(0, groundY, W, 3);
+    drawBackdrop(W, groundY, H, state.prog * 14, charScale());
 
     // Safe distance zone visual
     const { targetX, scale } = stageLayout();
@@ -2350,26 +2537,26 @@
     if (!forPhoto) {
       // Green (safe, low value) to orange (risky, high value)
       const zg = ctx.createLinearGradient(safeX1, 0, safeX2, 0);
-      zg.addColorStop(0, 'rgba(34,197,94,0.10)');
-      zg.addColorStop(0.55, 'rgba(132,204,22,0.16)');
-      zg.addColorStop(0.65, 'rgba(245,158,11,0.22)');
-      zg.addColorStop(1, 'rgba(249,115,22,0.38)');
+      zg.addColorStop(0, 'rgba(34,197,94,0.22)');
+      zg.addColorStop(0.55, 'rgba(132,204,22,0.28)');
+      zg.addColorStop(0.65, 'rgba(245,158,11,0.32)');
+      zg.addColorStop(1, 'rgba(249,115,22,0.48)');
       ctx.fillStyle = zg;
-      ctx.fillRect(safeX1, groundY + 4, safeX2 - safeX1, H - groundY - 4);
-      ctx.fillStyle = 'rgba(239,68,68,0.16)';
-      ctx.fillRect(safeX2, groundY + 4, targetX - safeX2, H - groundY - 4);
+      const zh = Math.min((H - groundY) * 0.42, 70);
+      ctx.fillRect(safeX1, groundY - 8, safeX2 - safeX1, zh + 8);
+      ctx.fillStyle = 'rgba(239,68,68,0.22)';
+      ctx.fillRect(safeX2, groundY - 8, targetX - safeX2, zh + 8);
       ctx.setLineDash([4, 4]);
       [[safeX1, 'rgba(34,197,94,0.5)'], [riskX, 'rgba(245,158,11,0.4)'], [safeX2, 'rgba(239,68,68,0.6)']].forEach(([x, c]) => {
         ctx.strokeStyle = c;
-        ctx.beginPath(); ctx.moveTo(x, groundY); ctx.lineTo(x, H); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x, groundY - 8); ctx.lineTo(x, groundY + zh); ctx.stroke();
       });
       ctx.setLineDash([]);
     }
 
     const cs = charScale();
     const footY = groundY + 2;
-    const topY = footY - 104 * cs;
-    const advancing = !state.hotel && !state.hidingItem && state.dist <= SAFE_MAX && !state.activeScene && state.turnState === 'idle';
+    const advancing = !state.hotel && state.dist <= SAFE_MAX && !state.activeScene && state.turnState === 'idle';
 
     const hotelAt = SCENES_DEF[SCENES_DEF.length - 1].at;
     const hotelOffset = state.hotel ? 0 : Math.max(0, hotelAt - state.prog) * 30;
@@ -2378,16 +2565,13 @@
     // Active Scene partner
     const sc = state.activeScene;
     let leadLook = LOOKS.target;
-    if (state.hotel) leadLook = drawHotelPeople(targetX, footY, cs, forPhoto, Math.max(14, groundY - 154 * cs));
+    if (state.hotel) leadLook = drawHotelPeople(targetX, footY, cs);
     else if (sc) {
-      const isPeak = sc.timer >= sc.peakStart && sc.timer <= sc.peakEnd;
       if (sc.type !== 'phone') {
         const px = targetX + 44 * Math.min(cs, 1);
         drawPerson(px, footY, cs, -1, sc.type === 'meet2' ? LOOKS.partner2 : LOOKS.partner,
           { pose: sc.type === 'handoff' ? 'reach' : 'wave' });
       }
-      ctx.font = 'bold 13px sans-serif';
-      drawLabel(isPeak ? '★今だ！★' : sc.label, targetX + 16, topY, isPeak ? '#f59e0b' : '#e2e8f0');
     }
 
     // Target person
@@ -2408,10 +2592,6 @@
       ctx.closePath();
       ctx.fill();
       drawPerson(targetX, footY, cs, -1, state.hotel ? { ...leadLook, angry: true } : LOOKS.targetAlert, { briefcase: true, pose: state.spotted ? 'reach' : '' });
-      if (!forPhoto) {
-        ctx.font = 'bold 14px sans-serif';
-        drawLabel(state.spotted ? '誰だ！？' : '…気のせいか？', targetX, state.hotel ? Math.max(14, groundY - 154 * cs) : topY + 6, state.spotted ? '#f87171' : '#fde68a');
-      }
     } else {
       const pose = !sc ? '' : sc.type === 'phone' ? 'phone' : sc.type === 'handoff' ? 'reach' : 'wave';
       const shake = state.turnState === 'warn' ? Math.sin(state.time * 40) * 1.2 : 0;
@@ -2420,28 +2600,8 @@
         walk: advancing ? (state.pace > 0 ? 1.1 : state.pace < 0 ? 0.4 : 0.7) : 0, phase: state.time * rate, briefcase: true,
         pose, envelope: !!sc && sc.type === 'handoff'
       });
-      if (!forPhoto && advancing && state.pace !== 0) {
-        ctx.font = 'bold 12px sans-serif';
-        drawLabel(state.pace > 0 ? '早歩き！' : 'ゆっくり…', targetX, topY + 8, '#cbd5e1');
-      }
     }
 
-    // Turn back warn mark
-    if (state.turnState === 'warn') {
-      const left = Math.max(0, state.turnTimer / state.warnDur);
-      ctx.fillStyle = '#ef4444';
-      ctx.font = `900 ${Math.round(30 + 10 * (1 - left) + Math.sin(state.time * 25) * 2)}px sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.fillText('!', targetX, topY + 6);
-      if (!forPhoto) {
-        if (state.heard) {
-          ctx.font = 'bold 13px sans-serif';
-          drawLabel('今の音は…？', targetX - 62, topY, '#fde68a');
-        }
-        ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(targetX - 20, topY + 11, 40, 5);
-        ctx.fillStyle = '#ef4444'; ctx.fillRect(targetX - 20, topY + 11, 40 * left, 5);
-      }
-    }
 
     // Passerby
     if (state.passActive) {
@@ -2469,14 +2629,6 @@
         ctx.beginPath(); ctx.moveTo(0, -7); ctx.quadraticCurveTo(7, 3, 0, 4); ctx.quadraticCurveTo(-7, 3, 0, -7);
         shape('#7dd3fc', 1.2);
         ctx.restore();
-        if (!forPhoto && state.turnState !== 'idle') {
-          ctx.font = '900 15px sans-serif';
-          drawLabel('隠れろ！', detX, Math.max(16, targetX - detX < 140 ? topY - 20 : topY - 2), '#fca5a5');
-        }
-      }
-      if (state.disguiseTimer > 0) {
-        ctx.font = 'bold 11px sans-serif';
-        drawLabel('変装中', detX, topY + 4, '#fff');
       }
     }
 
@@ -2515,16 +2667,52 @@
       const unknown = state.hotel && ['wait', 'exit', 'leave', 'gone', 'done'].indexOf(state.hotel.phase) >= 0;
       if (!unknown) drawLabel('ターゲット', targetLabelX, groundY + 20, '#93c5fd');
       else if (state.hotel.phase === 'exit') drawLabel('？？？', targetLabelX, groundY + 20, '#f9a8d4');
-      drawLabel('自分', Math.min(detX, targetLabelX - 52), groundY + 20, '#fbbf24');
-      if (state.hotel) { drawStakeoutInfo(groundY); ctx.font = 'bold 12px sans-serif'; }
+      drawLabel(state.disguiseTimer > 0 ? '変装中' : '自分', Math.min(detX, targetLabelX - 52), groundY + 20, state.disguiseTimer > 0 ? '#e9d5ff' : '#fbbf24');
 
       const midX = (safeX1 + safeX2) / 2;
-      if (state.dist > SAFE_MAX && state.hotel) drawLabel('遠い！進む ▶', midX, groundY + 42, '#7dd3fc');
-      else if (state.dist > SAFE_MAX) drawLabel(`見失うまで${Math.max(0, LOST_LIMIT - state.lostTimer).toFixed(1)}秒！進む ▶`, midX, groundY + 42, '#7dd3fc');
+      const stakeout = !!state.hotel && (state.hotel.phase === 'wait' || state.hotel.phase === 'exit' || state.hotel.phase === 'leave');
+      if (stakeout && state.hotel.phase !== 'exit' && state.dist >= RISK_LINE) drawLabel(`「進む ▶」で近づこう（今は安全）ボーナス${distanceScore()}点`, W / 2, groundY + 42, '#fde68a');
+      else if (state.dist > SAFE_MAX && state.hotel) drawLabel('遠い！進む ▶', midX, groundY + 42, '#7dd3fc');
+      else if (state.dist > SAFE_MAX || (state.dist < SAFE_MIN && !(state.hotel && state.hotel.phase === 'wait'))) { /* shown in the banner */ }
       else if (state.dist < SAFE_MIN) drawLabel('◀ 戻る！近い', midX, groundY + 42, '#fca5a5');
       else if (state.dist < RISK_LINE) drawLabel(`接近中！距離ボーナス${distanceScore()}点`, midX, groundY + 42, '#fdba74');
       else drawLabel(`距離ボーナス${distanceScore()}点（近いほど高い）`, midX, groundY + 42, '#4ade80');
     }
+  }
+
+  function paintOn(cv, fn) {
+    const main = ctx;
+    ctx = cv.getContext('2d');
+    try { fn(cv.width, cv.height); } finally { ctx = main; }
+  }
+  function drawHero() {
+    paintOn(document.getElementById('heroArt'), (w, h) => {
+      const gy = 350;
+      drawBackdrop(w, gy, h, 260, 2);
+      // view cone
+      const cone = ctx.createLinearGradient(520, 0, 150, 0);
+      cone.addColorStop(0, 'rgba(251,191,36,0.5)'); cone.addColorStop(1, 'rgba(251,191,36,0)');
+      poly([520, 200, 170, 110, 170, 360], cone, 0);
+      drawPerson(610, gy + 10, 2.1, -1, LOOKS.partner, { pose: 'wave' });
+      drawPerson(530, gy + 14, 2.2, -1, LOOKS.target, { briefcase: true });
+      drawPerson(170, gy + 40, 2.6, 1, LOOKS.detective, { pose: 'camera' });
+      // focus frame and flash
+      ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 6; ctx.beginPath();
+      [[460, 140, 1, 1], [680, 140, -1, 1], [460, 380, 1, -1], [680, 380, -1, -1]].forEach(([x, y, a, b]) => { ctx.moveTo(x + a * 34, y); ctx.lineTo(x, y); ctx.lineTo(x, y + b * 34); });
+      ctx.stroke();
+      const fx = 236, fy = 262, fl = ctx.createRadialGradient(fx, fy, 0, fx, fy, 90);
+      fl.addColorStop(0, 'rgba(255,255,255,0.95)'); fl.addColorStop(0.2, 'rgba(254,243,199,0.5)'); fl.addColorStop(1, 'rgba(254,243,199,0)');
+      ctx.fillStyle = fl; ctx.fillRect(fx - 90, fy - 90, 180, 180);
+    });
+  }
+  function drawStepArt(cv, i) {
+    paintOn(cv, (w, h) => {
+      const gy = 128;
+      drawBackdrop(w, gy, h, i * 300, 0.7);
+      if (i === 0) { drawPerson(55, gy + 6, 1.05, 1, LOOKS.detective, { walk: 1, phase: 1.2 }); ctx.fillStyle = '#fbbf24'; ctx.font = '900 30px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('▶', 118, 80); }
+      if (i === 1) { drawCover(76, gy + 8, 1.15, 'box', LOOKS.detective); ctx.fillStyle = '#ef4444'; ctx.font = '900 44px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('!', 128, 52); }
+      if (i === 2) { drawPerson(76, gy + 6, 1.05, 1, LOOKS.target, { pose: 'phone', briefcase: true }); ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 5; ctx.strokeRect(22, 14, 108, 124); }
+    });
   }
 
   // ===== Finish / Result =====
@@ -2532,6 +2720,7 @@
     state.running = false;
     state.paused = false;
     moveDir = 0;
+    clearCover();
     const totalScore = Math.max(0, photos.reduce((s, p) => s + p.total, 0) + state.bonus);
     const finished = state.prog >= TOTAL_PROG;
     if (totalScore > bestScore) {
@@ -2573,7 +2762,7 @@
       photos.slice().sort((a, b) => (b.isEvidence - a.isEvidence) || (b.total - a.total)).forEach(p => {
         const card = document.createElement('button');
         card.className = 'photo-card' + (p.isEvidence ? ' ev' : '');
-        card.innerHTML = `<img src="${p.img}" alt="${p.sceneLabel}"><span>${p.isEvidence ? '★ ' : ''}${p.total}点</span>`;
+        card.innerHTML = `<img src="${p.img}" alt="${p.sceneLabel}"><span>${p.total}点</span>`;
         card.onclick = () => showPhotoDetail(p);
         strip.appendChild(card);
       });
@@ -2637,6 +2826,7 @@
     moveDir = 0;
     document.getElementById('toast').classList.remove('show');
     document.getElementById('loseVignette').classList.remove('active');
+    clearCover();
     document.getElementById('standbyText').textContent = text;
     document.getElementById('standby').classList.add('open');
     updateHUD();
@@ -2658,18 +2848,25 @@
 
   function openHelp() {
     document.getElementById('helpBody').innerHTML = `
+      <div class="steps">
+        <div class="step-card"><canvas width="152" height="152"></canvas><div><span class="step-no">STEP 1</span><b class="t">尾行する</b>「進む」「戻る」で距離を保とう。近いほど高得点！</div></div>
+        <div class="step-card"><canvas width="152" height="152"></canvas><div><span class="step-no">STEP 2</span><b class="t">隠れる</b>「！」が出たらアイテムで隠れよう。</div></div>
+        <div class="step-card"><canvas width="152" height="152"></canvas><div><span class="step-no">STEP 3</span><b class="t">激写する</b>「★今だ！★」で撮影。証拠を3つ集めればクリア！</div></div>
+      </div>
+      <details class="more"><summary>くわしいルール</summary>
       <ul class="help-list">
         <li><b>目的</b>：ターゲットを尾行し、証拠写真を4つ中3つ集めよう。</li>
         <li><b>移動</b>：「戻る」「進む」を長押し。近いほど高得点ですが、居座ると警戒度が上がります。</li>
         <li><b>撮影</b>：「★今だ！★」の前後だけが証拠になります。通行人に顔を隠されると失敗です。警戒度${THRILL_ALERT}以上で撮ると+20点。</li>
         <li><b>隠れる</b>：「！」が出たらアイテムで隠れよう。撮影のあとにも振り向きます。やり過ごすと自動で出ます。直前で隠れると+${DODGE_BONUS}点（回避ボーナスは1プレイ${DODGE_CAP}点まで）。途中で出れば残りの秒数をすぐ使えます。使い切ると回復待ちです（見られている最中に切れても、その間は持ちこたえます）。</li>
         <li><b>変装</b>：1プレイ1回。${DISGUISE_DUR}秒間見つかりません。</li>
-        <li><b>ホテル</b>：入る・出るの2枚で+${HOTEL_SET_BONUS}点。出てくるときは服が変わっていることも。人違い1回で本物が急ぎ足に、2回で裏口へ逃げます。</li>
+        <li><b>ホテル</b>：入る・出るの2枚で+${HOTEL_SET_BONUS}点。出てくるときは服が変わっていることも。張り込み中は「進む」で近づけます。人違い1回で本物が急ぎ足に、2回で裏口へ逃げます。</li>
         <li><b>報酬</b>：結果画面で写真を売ると${CURRENCY}が手に入り、ショップで道具を買えます。失敗すると半額、途中終了は2割です。</li>
       </ul>
       <div class="breakdown">${ITEMS_DEF.map(d => `<div><b>${d.name}</b>（${d.max}秒／回復${d.regen}秒）：${d.desc}</div>`).join('')}</div>
-      <div class="breakdown"><b>キーボード</b><br>←→ 移動 ／ Space 撮影 ／ 1〜4 アイテム ／ ↓ おまかせで隠れる ／ ↑ 変装 ／ Esc 一時停止</div>` +
+      <div class="breakdown"><b>キーボード</b><br>←→ 移動 ／ Space 撮影 ／ 1〜4 アイテム ／ ↓ おまかせで隠れる ／ ↑ 変装 ／ Esc 一時停止</div></details>` +
       (document.getElementById('standby').classList.contains('open') ? '<button class="primary-btn" id="helpStart">スタート</button><button class="secondary-btn" id="helpTut">チュートリアルで練習する</button>' : '');
+    Array.prototype.forEach.call(document.querySelectorAll('#helpBody .step-card canvas'), drawStepArt);
     const ht = document.getElementById('helpTut');
     if (ht) ht.onclick = () => resetGame(true);
     const hs = document.getElementById('helpStart');
@@ -2834,7 +3031,7 @@
         <div>変装ボーナス: ${p.disguiseBonus}点 / スリルボーナス: ${p.thrillBonus}点</div>`}
         ${p.burstCount > 1 ? `<div>連写: ${p.burstCount}枚からベストの1枚を採用</div>` : ''}
         ${p.coverRate < 1 ? `<div>新聞越しの撮影: ×${p.coverRate}</div>` : ''}
-        ${p.hotel ? `<div>ホテル写真（1枚分×${HOTEL_RATE}）: ${p.total - p.setBonus}点${p.setBonus ? ` / 出入りセットボーナス: +${p.setBonus}点` : ''}</div>` : ''}
+        ${p.hotel ? `<div>ホテル写真（1枚分×${p.hotelRate}）: ${p.total - p.setBonus}点${p.setBonus ? ` / 出入りセットボーナス: +${p.setBonus}点` : ''}</div>` : ''}
         <div>合計: <b>${p.total}点</b>（目安: <b>${fmtMoney(p.price)}</b>）${p.sold ? ' <span class="badge-sold">売却済</span>' : ''}</div>
       </div>
       ${p.price > 0 && !state.paid ? '<div style="color:#94a3b8;font-size:12px">写真は結果画面でまとめて売れます。</div>' : ''}
@@ -2930,6 +3127,7 @@
 
   // Start
   resetGame();
+  drawHero();
   showStandby('尾行して決定的瞬間を激写せよ！');
   if (safeGet(KEY_TUTORIAL, '') !== '1' && safeGet(KEY_PRACTICE, '') !== '1') offerTutorial();
   resizeCanvas();
