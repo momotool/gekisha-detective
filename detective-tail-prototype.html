@@ -1,0 +1,2655 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>激写！尾行探偵 - プロトタイプ</title>
+<style>
+  :root {
+    --bg: #0e1320;
+    --panel: #161d2f;
+    --panel2: #1f2840;
+    --text: #eef2ff;
+    --muted: #94a3b8;
+    --accent: #f59e0b;
+    --danger: #ef4444;
+    --ok: #22c55e;
+    --info: #38bdf8;
+    --border: rgba(255,255,255,0.12);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%;
+    background: #070a12; color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", sans-serif;
+    -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+  }
+  html.js-ready, html.js-ready body {
+    height: 100%; overflow: hidden; overscroll-behavior: none;
+  }
+  button { font-family: inherit; touch-action: manipulation; -webkit-touch-callout: none; }
+  /* Before JS runs (e.g. Quick Look), use a content-sized layout that does not depend on viewport units. */
+  #app {
+    position: relative;
+    width: 100%; max-width: 440px; height: auto;
+    margin: 0 auto; background: var(--bg);
+    display: -webkit-flex; display: flex;
+    -webkit-flex-direction: column; flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 0 40px rgba(0,0,0,0.7);
+  }
+  /* With JS, fill the visible viewport. JS then pins an exact pixel height. */
+  .js-ready #app {
+    position: fixed; top: 0; right: 0; bottom: 0; left: 0;
+    height: auto;
+  }
+  /* Header HUD */
+  .hud {
+    position: relative; flex: 0 0 auto;
+    background: rgba(14,19,32,0.95);
+    border-bottom: 1px solid var(--border);
+    padding: 6px 10px 6px;
+    z-index: 10;
+  }
+  .hud-top {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11px; gap: 6px;
+  }
+  .stats {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  }
+  .stat { display: inline-flex; align-items: baseline; gap: 3px; color: var(--muted); }
+  .stat b { color: var(--text); font-size: 13px; }
+  .menu-btn {
+    background: var(--panel2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 5px 10px; font-size: 12px; font-weight: 700; cursor: pointer;
+    flex-shrink: 0;
+  }
+  .alert-row {
+    display: flex; align-items: center; gap: 8px; margin-top: 5px;
+    font-size: 11px;
+  }
+  .alert-label { width: 42px; color: var(--muted); font-weight: 700; }
+  .bar-bg {
+    flex: 1; height: 10px; background: #0a0f1a; border-radius: 99px;
+    overflow: hidden; border: 1px solid var(--border); position: relative;
+  }
+  .bar-fill {
+    height: 100%; width: 0%; background: var(--ok);
+    transition: width 0.08s linear, background-color 0.2s;
+  }
+  .alert-val { width: 32px; text-align: right; font-weight: 700; font-size: 12px; }
+  .alert-row .menu-btn { padding: 5px 9px; font-size: 11px; white-space: nowrap; }
+  .alert-row .bar-bg { min-width: 40px; }
+  #btnQuit { color: #fca5a5; border-color: rgba(239,68,68,0.5); }
+  .menu-btn:disabled { opacity: 0.4; cursor: default; }
+  .danger-btn { background: #dc2626; color: #fff; }
+  .standby {
+    position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 5;
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    gap: 10px; padding: 16px; background: rgba(5,8,16,0.82); text-align: center;
+  }
+  .standby.open { display: flex; }
+  .standby-title { font-size: 22px; font-weight: 900; color: #fbbf24; }
+  .standby-text { font-size: 13px; color: var(--muted); }
+  .standby .primary-btn { max-width: 220px; }
+  .standby-row { display: flex; gap: 8px; width: 100%; max-width: 220px; }
+  .help-list { margin: 0; padding-left: 18px; line-height: 1.6; }
+  .help-list li { margin-bottom: 6px; }
+  .shop-row { display: flex; align-items: center; gap: 10px; background: #0f172a; border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+  .shop-row > div { flex: 1; line-height: 1.45; }
+  .shop-row small { color: var(--muted); }
+  #shopModal { z-index: 60; } /* open above the result screen */
+  .shop-row .primary-btn { width: auto; flex-shrink: 0; padding: 9px 10px; font-size: 13px; }
+  .primary-btn:disabled, .secondary-btn:disabled { opacity: 0.45; cursor: default; }
+  .toast.top { top: 48px; bottom: auto; }
+
+  /* Game canvas area */
+  .stage-wrap {
+    position: relative; flex: 0 0 auto; height: 300px; min-height: 0; width: 100%; overflow: hidden;
+    background: #0b1020; touch-action: none; -webkit-touch-callout: none;
+  }
+  .js-ready .stage-wrap {
+    -webkit-flex: 1 1 0px; flex: 1 1 0px; height: auto; min-height: 0;
+  }
+  /* Out of flow so the canvas bitmap size can never stretch the layout. */
+  canvas#game {
+    position: absolute; top: 0; left: 0;
+    display: block; width: 100%; height: 100%;
+  }
+  .nojs-preview {
+    position: absolute; top: 0; right: 0; bottom: 0; left: 0;
+    background: linear-gradient(#0b1224 0%, #172038 62%, #1f2937 62%, #1f2937 100%);
+    display: flex; align-items: center; justify-content: center; padding: 14px;
+  }
+  .nojs-preview svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0.45; }
+  .nojs-msg {
+    position: relative; background: rgba(15,23,42,0.92); border: 1px solid rgba(245,158,11,0.6);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 1.6; color: #eef2ff;
+  }
+  .nojs-msg b { color: #fde68a; display: block; margin-bottom: 4px; font-size: 14px; }
+  .js-ready .nojs-preview { display: none; }
+  .lose-vignette {
+    position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none;
+    border: 0px solid rgba(56,189,248,0.0);
+    transition: border-width 0.15s, border-color 0.15s;
+  }
+  .lose-vignette.active {
+    border: 8px solid rgba(56,189,248,0.75);
+    animation: pulseBlue 0.6s infinite alternate;
+  }
+  @keyframes pulseBlue {
+    from { border-color: rgba(56,189,248,0.35); }
+    to { border-color: rgba(56,189,248,0.95); }
+  }
+  .hint-pill {
+    position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+    background: rgba(15,23,42,0.86); border: 1px solid rgba(245,158,11,0.6);
+    color: #fde68a; padding: 5px 12px; border-radius: 99px;
+    font-size: 12px; font-weight: 700; pointer-events: none;
+    opacity: 0; transition: opacity 0.25s; white-space: nowrap;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.4);
+  }
+  .hint-pill.show { opacity: 1; }
+  .flash {
+    position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: #fff; opacity: 0;
+    pointer-events: none; transition: opacity 0.25s;
+  }
+  .toast {
+    position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+    background: rgba(15,23,42,0.92); border: 1px solid var(--border);
+    padding: 6px 12px; border-radius: 10px; font-size: 12px; font-weight: 700;
+    text-align: center; pointer-events: none; opacity: 0; transition: opacity 0.2s;
+    max-width: 92%;
+  }
+  .toast.show { opacity: 1; }
+
+  /* Controls */
+  .controls {
+    position: relative; flex: 0 0 auto;
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+    padding: 8px; padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    display: flex; flex-direction: column; gap: 7px;
+    z-index: 10;
+  }
+  .items-row {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
+  }
+  .item-btn {
+    min-width: 0;
+    background: var(--panel2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 6px 4px; color: var(--text);
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    cursor: pointer; font-size: 11px; font-weight: 700; line-height: 1.2;
+  }
+  .item-act { font-size: 10px; color: #86efac; }
+  .item-btn.active {
+    border-color: #86efac; background: #15803d;
+  }
+  .item-btn.active .item-act { color: #fff; }
+  .item-btn.cooling .item-act { color: #7dd3fc; }
+  .item-btn.cooling {
+    opacity: 0.72; border-color: rgba(56,189,248,0.45);
+  }
+  .item-btn.blink {
+    animation: itemBlink 0.22s infinite alternate;
+  }
+  @keyframes itemBlink {
+    from { opacity: 1; }
+    to { opacity: 0.28; }
+  }
+  .vend-icon { width: 11px; height: 14px; vertical-align: -2px; }
+  .item-gauge {
+    width: 100%; height: 6px; background: #0a0f1a; border-radius: 99px;
+    overflow: hidden;
+  }
+  .item-gauge-fill { height: 100%; width: 100%; background: var(--ok); }
+
+  .action-row {
+    display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr); gap: 6px;
+  }
+  .btn {
+    min-width: 0;
+    border: none; border-radius: 12px; padding: 12px 4px;
+    font-size: 13px; font-weight: 800; color: #fff; cursor: pointer;
+    background: var(--panel2); border: 1px solid var(--border);
+    position: relative; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; line-height: 1.1;
+  }
+  .btn:active { transform: scale(0.96); }
+  .btn-move { background: #263352; touch-action: none; padding-top: 6px; padding-bottom: 6px; gap: 2px; }
+  .btn-move span { font-size: 11px; color: #fbbf24; }
+  .item-btn.urgent { animation: urgentPulse 0.25s infinite alternate; }
+  .item-btn.urgent .item-act { color: #fff; }
+  @keyframes urgentPulse {
+    from { background: #1e3a2f; border-color: #f87171; box-shadow: 0 0 4px rgba(239,68,68,0.5); }
+    to { background: #b91c1c; border-color: #fecaca; box-shadow: 0 0 12px rgba(239,68,68,1); }
+  }
+  .btn-photo { background: #d97706; border-color: #fbbf24; }
+  .btn-photo.cool { background: #475569; border-color: var(--border); color: #e2e8f0; }
+  .btn-photo.locked { background: #7f1d1d; border-color: #f87171; color: #fecaca; }
+  .btn-disguise { background: #6d28d9; border-color: #a78bfa; font-size: 11px; }
+  .btn-disguise.glow {
+    box-shadow: 0 0 14px rgba(245,158,11,0.9);
+    border-color: #fbbf24;
+    animation: glowPulse 0.8s infinite alternate;
+  }
+  .btn-disguise.active { background: #a21caf; }
+  .btn-disguise.used { background: #334155; border-color: var(--border); color: #94a3b8; }
+  @keyframes glowPulse {
+    from { box-shadow: 0 0 6px rgba(245,158,11,0.4); }
+    to { box-shadow: 0 0 18px rgba(245,158,11,1); }
+  }
+  .ad-badge {
+    position: absolute; top: -5px; right: -4px;
+    background: #f59e0b; color: #111; font-size: 9px; font-weight: 900;
+    padding: 1px 4px; border-radius: 5px;
+  }
+
+  /* Modals */
+  .modal-bg {
+    position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: rgba(5,8,16,0.78);
+    display: none; align-items: center; justify-content: center;
+    padding: 14px; z-index: 50;
+  }
+  .modal-bg.open { display: flex; }
+  .modal {
+    width: 100%; max-height: 88%; background: var(--panel);
+    border: 1px solid var(--border); border-radius: 16px;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .modal-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 14px; border-bottom: 1px solid var(--border);
+    font-weight: 800; font-size: 15px;
+  }
+  .modal-close {
+    background: var(--panel2); border: 1px solid var(--border);
+    color: var(--text); border-radius: 8px; padding: 4px 10px;
+    font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .modal-body {
+    padding: 12px 14px; overflow-y: auto; font-size: 13px;
+    display: flex; flex-direction: column; gap: 10px;
+    min-height: 0; -webkit-overflow-scrolling: touch;
+  }
+  .modal-body > * { flex-shrink: 0; }
+  .menu-list { display: flex; flex-direction: column; gap: 8px; }
+  .menu-item {
+    background: var(--panel2); border: 1px solid var(--border);
+    color: var(--text); padding: 12px; border-radius: 10px;
+    font-weight: 700; font-size: 14px; text-align: left; cursor: pointer;
+  }
+  .primary-btn {
+    background: var(--accent); color: #111; border: none;
+    border-radius: 10px; padding: 11px 14px; font-size: 14px;
+    font-weight: 800; cursor: pointer; width: 100%;
+  }
+  .secondary-btn {
+    background: var(--panel2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px 14px; font-size: 13px; font-weight: 700;
+    cursor: pointer; width: 100%;
+  }
+  .photo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .photo-card {
+    background: #0d1323; border: 1px solid var(--border);
+    border-radius: 10px; overflow: hidden; cursor: pointer;
+  }
+  .photo-card img { width: 100%; aspect-ratio: 1/1; object-fit: cover; display: block; }
+  .photo-meta { padding: 6px; font-size: 11px; line-height: 1.35; }
+  .badge-ev {
+    display: inline-block; background: var(--ok); color: #052e16;
+    font-weight: 800; font-size: 10px; padding: 1px 5px; border-radius: 5px;
+  }
+  .badge-sold {
+    display: inline-block; background: #475569; color: #fff;
+    font-weight: 700; font-size: 10px; padding: 1px 5px; border-radius: 5px;
+  }
+  .rank-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 10px; background: #0f172a; border: 1px solid var(--border);
+    border-radius: 10px; font-size: 12px;
+  }
+  .rank-row.me {
+    border-color: var(--accent); background: rgba(245,158,11,0.12);
+  }
+  textarea#logText {
+    width: 100%; height: 220px; background: #0a0f1a; color: #cbd5e1;
+    border: 1px solid var(--border); border-radius: 8px; padding: 8px;
+    font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11px;
+    -webkit-user-select: text; user-select: text;
+  }
+  .breakdown {
+    background: #0b1020; border: 1px solid var(--border);
+    border-radius: 10px; padding: 8px 10px; font-size: 12px; line-height: 1.5;
+  }
+  .sns-preview img { width: 100%; display: block; border-radius: 10px; -webkit-touch-callout: default; }
+  .sns-preview div { margin-top: 6px; color: var(--muted); font-size: 12px; text-align: center; }
+
+  /* Compact controls on short screens (landscape, small previews) */
+  @media (max-height: 460px) {
+    .js-ready .hud { padding: 3px 10px; }
+    .js-ready .alert-row { margin-top: 2px; }
+    .js-ready .controls { padding-top: 4px; padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px)); gap: 4px; }
+    .js-ready .item-btn { padding: 3px; gap: 2px; }
+    .js-ready .btn { padding: 7px 4px; }
+  }
+
+  /* Fatal error overlay */
+  #errorOverlay {
+    position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 9999;
+    display: none; align-items: center; justify-content: center;
+    padding: 16px; background: rgba(5,8,16,0.85);
+  }
+  #errorOverlay.open { display: flex; }
+  .error-box {
+    width: 100%; max-width: 400px; max-height: 100%; overflow-y: auto;
+    background: #1f1320; color: #fff; border: 2px solid #ef4444; border-radius: 14px;
+    padding: 16px; font-size: 14px; line-height: 1.5;
+  }
+  .error-title { color: #fca5a5; font-weight: 800; font-size: 16px; margin-bottom: 8px; }
+  .error-msg {
+    margin: 8px 0 12px; padding: 10px; background: #0a0f1a; border-radius: 8px;
+    color: #fecaca; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+    white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere;
+    max-height: 260px; overflow-y: auto;
+    -webkit-user-select: text; user-select: text;
+  }
+</style>
+<script>
+/* Early error reporter (kept in plain ES5 and in its own tag so it survives errors in the main script). */
+(function () {
+  var shown = false;
+  var pending = null;
+  window.__gameBooted = false;
+  function render(title, detail) {
+    var ov = document.getElementById('errorOverlay');
+    if (!ov) { pending = [title, detail]; return; }
+    document.getElementById('errorTitle').textContent = title;
+    document.getElementById('errorMsg').textContent = detail;
+    ov.className = 'open';
+    document.getElementById('errorReload').onclick = function () { window.location.reload(); };
+  }
+  window.__showGameError = function (err, phase) {
+    try { if (window.console && console.error) console.error(err); } catch (e) {}
+    if (shown) return;
+    shown = true;
+    window.__gameFailed = true;
+    var detail = '';
+    if (err && typeof err === 'object') {
+      var head = (err.name ? err.name + ': ' : '') + (err.message || String(err));
+      var stack = err.stack ? String(err.stack) : '';
+      detail = stack.indexOf(head) === 0 ? stack : (stack ? head + '\n' + stack : head);
+    } else {
+      detail = String(err || '不明なエラー');
+    }
+    render('エラーが発生しました（' + (phase || '実行中') + '）', detail);
+  };
+  window.addEventListener('error', function (e) {
+    if (!e || (!e.message && !e.error)) return;
+    var msg = String(e.message || '');
+    if (msg.indexOf('ResizeObserver') !== -1) return;
+    if (window.__gameBooted && !e.error) return;
+    window.__showGameError(e.error || (msg + (e.lineno ? ' (line ' + e.lineno + ')' : '')), window.__gameBooted ? '実行中' : '初期化');
+  });
+  document.addEventListener('DOMContentLoaded', function () {
+    if (pending) { var p = pending; pending = null; render(p[0], p[1]); }
+    if (!window.__gameBooted && !shown) window.__showGameError('ゲームのスクリプトを起動できませんでした。', '初期化');
+  });
+})();
+</script>
+</head>
+<body>
+<div id="app">
+  <!-- HUD -->
+  <div class="hud" id="hud">
+    <div class="hud-top">
+      <div class="stats">
+        <span class="stat">距離<b id="hudDist">140</b></span>
+        <span class="stat">証拠<b id="hudEv">0/4</b></span>
+        <span class="stat">進行<b id="hudProg">0%</b></span>
+        <span class="stat">ベスト<b id="hudBest">0</b></span>
+        <span class="stat">所持<b id="hudMoney">0G</b></span>
+      </div>
+      <button class="menu-btn" id="btnMenu">メニュー</button>
+    </div>
+    <div class="alert-row">
+      <span class="alert-label">警戒度</span>
+      <div class="bar-bg"><div class="bar-fill" id="alertFill"></div></div>
+      <span class="alert-val" id="alertVal">0</span>
+      <button class="menu-btn" id="btnPause">一時停止</button>
+      <button class="menu-btn" id="btnQuit">終了</button>
+    </div>
+  </div>
+
+  <!-- Stage -->
+  <div class="stage-wrap" id="stageWrap">
+    <canvas id="game"></canvas>
+    <div class="nojs-preview">
+      <svg viewBox="0 0 380 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <g fill="#0d1528"><rect x="0" y="96" width="52" height="90"/><rect x="60" y="70" width="52" height="116"/><rect x="120" y="100" width="52" height="86"/><rect x="180" y="60" width="52" height="126"/><rect x="240" y="90" width="52" height="96"/><rect x="300" y="76" width="52" height="110"/><rect x="360" y="100" width="52" height="86"/></g>
+        <rect x="0" y="186" width="380" height="114" fill="#1f2937"/>
+        <rect x="50" y="130" width="22" height="42" fill="#d97706"/><circle cx="61" cy="118" r="11" fill="#fde68a"/>
+        <rect x="203" y="128" width="22" height="44" fill="#3b82f6"/><circle cx="214" cy="116" r="12" fill="#fde68a"/>
+      </svg>
+      <div class="nojs-msg">
+        <b>このプレビューではゲームを動かせません</b>
+        iPhoneの「ファイル」などのプレビューはJavaScriptを実行しません。Webに公開したURLをSafariで開くか、JavaScript対応のHTMLビューアで開いてください。
+      </div>
+    </div>
+    <div class="lose-vignette" id="loseVignette"></div>
+    <div class="hint-pill" id="hintPill">そろそろ何か起きそう…</div>
+    <div class="flash" id="flash"></div>
+    <div class="toast" id="toast"></div>
+    <div class="standby" id="standby">
+      <div class="standby-title">激写！尾行探偵</div>
+      <div class="standby-text" id="standbyText">ゲームを終了しました</div>
+      <button class="primary-btn" id="btnStart">スタート</button>
+      <div class="standby-row">
+        <button class="secondary-btn" id="standbyHelp">遊び方</button>
+        <button class="secondary-btn" id="standbyShop">ショップ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls" id="controls">
+    <div class="items-row" id="itemsRow">
+      <button class="item-btn"><div>📰 新聞</div><div class="item-gauge"><div class="item-gauge-fill"></div></div></button>
+      <button class="item-btn"><div>📦 段ボール</div><div class="item-gauge"><div class="item-gauge-fill"></div></div></button>
+      <button class="item-btn"><div>🌿 植木</div><div class="item-gauge"><div class="item-gauge-fill"></div></div></button>
+      <button class="item-btn"><div><svg class="vend-icon" viewBox="0 0 12 16" aria-hidden="true"><rect x="0.5" y="0.5" width="11" height="15" rx="1.5" fill="#ef4444"/><rect x="2" y="2" width="8" height="7" rx="0.6" fill="#e0f2fe"/><rect x="2.8" y="3" width="1.6" height="2.2" fill="#f59e0b"/><rect x="5.2" y="3" width="1.6" height="2.2" fill="#22c55e"/><rect x="7.6" y="3" width="1.6" height="2.2" fill="#3b82f6"/><rect x="2.8" y="6" width="1.6" height="2.2" fill="#3b82f6"/><rect x="5.2" y="6" width="1.6" height="2.2" fill="#ef4444"/><rect x="7.6" y="6" width="1.6" height="2.2" fill="#f59e0b"/><rect x="8" y="10" width="2" height="1.4" fill="#fff"/><rect x="2.5" y="12.3" width="7" height="2" fill="#1f2937"/></svg> 自販機</div><div class="item-gauge"><div class="item-gauge-fill"></div></div></button>
+    </div>
+    <div class="action-row">
+      <button class="btn btn-move" id="btnBack"><span>◀</span>戻る</button>
+      <button class="btn btn-move" id="btnFwd"><span>▶</span>進む</button>
+      <button class="btn btn-photo" id="btnPhoto">写真</button>
+      <button class="btn btn-disguise" id="btnDisguise">変装する</button>
+    </div>
+  </div>
+
+  <!-- Pause Modal -->
+  <div class="modal-bg" id="pauseModal">
+    <div class="modal">
+      <div class="modal-head"><span>一時停止中</span></div>
+      <div class="modal-body">
+        <button class="primary-btn" id="btnResume">再開する</button>
+        <button class="secondary-btn" id="pauseRestart">最初から</button>
+        <button class="secondary-btn" id="pauseQuit">終了する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quit Confirm Modal -->
+  <div class="modal-bg" id="quitModal">
+    <div class="modal">
+      <div class="modal-head"><span>ゲームを終了しますか？</span></div>
+      <div class="modal-body">
+        <div>ここまでの結果を表示します。撮った写真は結果画面で売れます。</div>
+        <button class="primary-btn danger-btn" id="quitYes">終了する</button>
+        <button class="secondary-btn" id="quitNo">キャンセル</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Menu Modal -->
+  <div class="modal-bg" id="menuModal">
+    <div class="modal">
+      <div class="modal-head">
+        <span>メニュー</span>
+        <button class="modal-close" data-close="menuModal">閉じる</button>
+      </div>
+      <div class="modal-body">
+        <div class="menu-list">
+          <button class="menu-item" id="openHelp">遊び方</button>
+          <button class="menu-item" id="openShop">探偵ショップ</button>
+          <button class="menu-item" id="openAlbum">撮った写真（<span id="albumCount">0</span>枚）</button>
+          <button class="menu-item" id="openRank">探偵ランキング（擬似）</button>
+          <button class="menu-item" id="openLog">操作ログ</button>
+          <button class="menu-item" id="toggleSound">効果音：ON</button>
+          <button class="menu-item" id="doRestart">最初から</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Help Modal -->
+  <div class="modal-bg" id="helpModal">
+    <div class="modal">
+      <div class="modal-head">
+        <span>遊び方</span>
+        <button class="modal-close" data-close="helpModal">閉じる</button>
+      </div>
+      <div class="modal-body" id="helpBody"></div>
+    </div>
+  </div>
+
+  <!-- Shop Modal -->
+  <div class="modal-bg" id="shopModal">
+    <div class="modal">
+      <div class="modal-head">
+        <span>探偵ショップ</span>
+        <button class="modal-close" data-close="shopModal">閉じる</button>
+      </div>
+      <div class="modal-body" id="shopBody"></div>
+    </div>
+  </div>
+
+  <!-- Album Modal -->
+  <div class="modal-bg" id="albumModal">
+    <div class="modal">
+      <div class="modal-head">
+        <span>撮った写真</span>
+        <button class="modal-close" data-close="albumModal">閉じる</button>
+      </div>
+      <div class="modal-body" id="albumBody"></div>
+    </div>
+  </div>
+
+  <!-- Photo Detail Modal -->
+  <div class="modal-bg" id="photoModal">
+    <div class="modal">
+      <div class="modal-head">
+        <span id="photoDetailTitle">写真詳細</span>
+        <button class="modal-close" data-close="photoModal">閉じる</button>
+      </div>
+      <div class="modal-body" id="photoDetailBody"></div>
+    </div>
+  </div>
+
+  <!-- Ranking Modal -->
+  <div class="modal-bg" id="rankModal">
+    <div class="modal">
+      <div class="modal-head">
+        <span>探偵ランキング（擬似）</span>
+        <button class="modal-close" data-close="rankModal">閉じる</button>
+      </div>
+      <div class="modal-body" id="rankBody"></div>
+    </div>
+  </div>
+
+  <!-- Log Modal -->
+  <div class="modal-bg" id="logModal">
+    <div class="modal">
+      <div class="modal-head">
+        <span>操作ログ</span>
+        <button class="modal-close" data-close="logModal">閉じる</button>
+      </div>
+      <div class="modal-body">
+        <textarea id="logText" readonly></textarea>
+        <button class="primary-btn" id="copyLog">ログをコピー</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Result Modal -->
+  <div class="modal-bg" id="resultModal">
+    <div class="modal">
+      <div class="modal-head">
+        <span id="resultTitle">リザルト</span>
+      </div>
+      <div class="modal-body" id="resultBody"></div>
+    </div>
+  </div>
+</div>
+
+<div id="errorOverlay" role="alert">
+  <div class="error-box">
+    <div class="error-title" id="errorTitle">エラーが発生しました</div>
+    <div>ゲームを停止しました。下の内容を確認してください。</div>
+    <pre class="error-msg" id="errorMsg"></pre>
+    <button class="primary-btn" id="errorReload">再読み込み</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const showGameError = (err, phase) => {
+    if (window.__showGameError) window.__showGameError(err, phase);
+    else console.error(err);
+  };
+  try {
+  document.documentElement.classList.add('js-ready');
+
+  // ===== Storage =====
+  const KEY_BEST = 'gekisha_best_v1';
+  const KEY_MONEY = 'gekisha_money_v1';
+  const KEY_FREE_DATE = 'gekisha_free_disguise_date_v1';
+
+  const safeGet = (k, def) => {
+    try { const v = localStorage.getItem(k); return v === null || v === undefined ? def : v; } catch (e) { return def; }
+  };
+  const safeSet = (k, v) => {
+    try { localStorage.setItem(k, v); } catch (e) {}
+  };
+  const todayStr = () => new Date().toISOString().slice(0, 10);
+  let bestScore = Number(safeGet(KEY_BEST, 0));
+  let totalMoney = Number(safeGet(KEY_MONEY, 0));
+  const CURRENCY = 'G'; // fictional in-game currency
+  const fmtMoney = n => `${n}${CURRENCY}`;
+  let freeDisguiseDate = safeGet(KEY_FREE_DATE, '');
+
+  // ===== Constants =====
+  const SAFE_MIN = 60;   // closer than this is too close
+  const RISK_LINE = 110; // between SAFE_MIN and here: high reward, high risk
+  const SAFE_MAX = 190;
+  const STUN_TIME = 2.5; // no photos right after being spotted
+  const LOST_LIMIT = 5.0; // seconds
+  const PHOTO_COOL = 2.0;
+  const DISGUISE_DUR = 8.0;
+  const TOTAL_PROG = 100;
+  const PROG_SPEED = 2.8;
+  const LOOK_TIME = 0.9;
+  const DODGE_BONUS = 10;
+
+  // Each item is used up once you leave it, then recharges.
+  const ITEMS_DEF = [
+    { id: 'news', name: '新聞', max: 4, regen: 16, calm: 8, tag: '撮影OK', desc: '隠れたまま撮影できる（点数7割）。撮ると使用終了', icon: '📰' },
+    { id: 'box', name: '段ボール', max: 5, regen: 14, calm: 25, tag: '警戒↓↓', desc: '警戒度がすばやく下がる', icon: '📦' },
+    { id: 'bush', name: '植木', max: 3, regen: 9, calm: 10, tag: '回復早い', desc: 'すぐにまた使える', icon: '🌿' },
+    { id: 'vend', name: '自販機', max: 5, regen: 20, calm: 12, bonus: 20, tag: '回避+20', desc: 'ここで視線をやり過ごすと+20点', icon: '<svg class="vend-icon" viewBox="0 0 12 16" aria-hidden="true"><rect x="0.5" y="0.5" width="11" height="15" rx="1.5" fill="#ef4444"/><rect x="2" y="2" width="8" height="7" rx="0.6" fill="#e0f2fe"/><rect x="2.8" y="3" width="1.6" height="2.2" fill="#f59e0b"/><rect x="5.2" y="3" width="1.6" height="2.2" fill="#22c55e"/><rect x="7.6" y="3" width="1.6" height="2.2" fill="#3b82f6"/><rect x="2.8" y="6" width="1.6" height="2.2" fill="#3b82f6"/><rect x="5.2" y="6" width="1.6" height="2.2" fill="#ef4444"/><rect x="7.6" y="6" width="1.6" height="2.2" fill="#f59e0b"/><rect x="8" y="10" width="2" height="1.4" fill="#fff"/><rect x="2.5" y="12.3" width="7" height="2" fill="#1f2937"/></svg>' }
+  ];
+
+  const SCENES_DEF = [
+    { at: 20, type: 'contact', label: '誰かと接触！' },
+    { at: 44, type: 'phone', label: '怪しく電話！' },
+    { at: 68, type: 'handoff', label: '何かを受け渡し！' },
+    { at: 88, type: 'hotelIn', label: '2人でホテルへ！' }
+  ];
+  const HOTEL_RATE = 0.6;      // each hotel photo alone is worth less
+  const HOTEL_SET_BONUS = 100; // both entering and leaving captured
+  const WRONG_PENALTY = 50;
+
+  const PERSONAS = [
+    { name: 'ふつう', desc: '標準的なターゲット', turn: 1, away: 0.5, pace: 1 },
+    { name: '疑い深い', desc: 'よく振り向く', turn: 1.4, away: 0.5, pace: 1 },
+    { name: 'せっかち', desc: '早歩きで離れやすい', turn: 0.85, away: 0.85, pace: 1.3 },
+    { name: '気まぐれ', desc: '急に立ち止まりがち', turn: 1, away: 0.2, pace: 1.3 }
+  ];
+
+  const SHOP = [
+    { id: 'lens', name: 'ズームレンズ', desc: '距離ボーナス +5点', costs: [3000, 7000, 14000] },
+    { id: 'silent', name: '静音シャッター', desc: '撮影後に隠れる猶予 +0.15秒', costs: [4000, 9000, 16000] },
+    { id: 'kit', name: '隠れ道具セット', desc: 'アイテムの回復時間 -15%', costs: [3000, 8000] },
+    { id: 'spare', name: '予備の変装', desc: '変装の回数 +1回', costs: [15000] }
+  ];
+  const KEY_SHOP = 'gekisha_shop_v1';
+  const KEY_TUTORIAL = 'gekisha_tutorial_v1';
+  let owned = {};
+  try { owned = JSON.parse(safeGet(KEY_SHOP, '{}')) || {}; } catch (e) { owned = {}; }
+  const lv = id => Number(owned[id]) || 0;
+
+  const RIVALS = [
+    { name: '新人・田中', score: 150, money: 1500 },
+    { name: '迷探偵ボブ', score: 300, money: 3000 },
+    { name: '夜行のサトウ', score: 450, money: 4500 },
+    { name: '影のゴロー', score: 580, money: 6000 },
+    { name: '激写のミカ', score: 720, money: 9000 },
+    { name: '伝説のホームズ(仮)', score: 850, money: 15000 }
+  ];
+
+  // ===== State =====
+  let state = {};
+  let logs = [];
+  let photos = [];
+  let moveDir = 0; // -1 back, 1 fwd
+  let dragStartX = null;
+  let lastLogSec = -1;
+  let toastTimer = null;
+
+  function addLog(msg) {
+    const t = state.time ? state.time.toFixed(1) : '0.0';
+    logs.push(`[${t}s] ${msg}`);
+    if (logs.length > 300) logs.shift();
+  }
+
+  function showToast(msg, ms = 1800) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    // Keep the stakeout clue panel uncovered.
+    el.classList.toggle('top', !!state.hotel && H * 0.62 > 260);
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+  }
+
+  function buildScenes() {
+    const order = SCENES_DEF.slice(0, 3);
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    const list = order.map((s, i) => ({ ...s, at: SCENES_DEF[i].at + Math.round(Math.random() * 6 - 3) }));
+    list.push(SCENES_DEF[3]);
+    return list.map(s => ({ ...s, state: 'wait', timer: 0, peakStart: 0, peakEnd: 0 }));
+  }
+
+  function resetGame() {
+    const persona = PERSONAS[Math.floor(Math.random() * PERSONAS.length)];
+    state = {
+      persona,
+      bonus: 0,
+      dodges: 0,
+      disguisesLeft: 1 + lv('spare'),
+      running: true,
+      paused: false,
+      time: 0,
+      prog: 0,
+      dist: 140,
+      vel: 0,
+      alert: 0,
+      lostTimer: 0,
+      photoCool: 0,
+      disguiseTimer: 0,
+      usedRevive: false,
+      hidingItem: null, // item id
+      items: ITEMS_DEF.map(d => ({ ...d, regen: d.regen * (1 - 0.15 * lv('kit')), remain: d.max, regenProg: 0, cooling: false })),
+      // turn back
+      turnState: 'idle', // idle | warn | look
+      turnTimer: 4,
+      warnDur: 1.3,
+      feint: false,
+      closeCall: false,
+      spotted: false,
+      heard: false, // turning because of the shutter sound
+      stun: 0,
+      pace: 0,
+      paceTimer: 5,
+      tension: 0,
+      beat: 0,
+      shake: 0,
+      // scenes
+      scenes: buildScenes(),
+      activeScene: null,
+      // passerby
+      passX: -100,
+      passActive: false,
+      passTimer: 2.5,
+      hintShow: false,
+      hintText: '',
+      hotel: null,
+      rewardDoubled: false
+    };
+    photos = [];
+    logs = [];
+    lastLogSec = -1;
+    moveDir = 0;
+    addLog(`ゲーム開始（ターゲット：${persona.name}）`);
+    renderItems();
+    dragStartX = null;
+    document.getElementById('standby').classList.remove('open');
+    document.getElementById('loseVignette').classList.remove('active');
+    updateHUD();
+    closeAllModals();
+    showToast(`今回のターゲットは「${persona.name}」：${persona.desc}`, 3500);
+  }
+
+  // ===== Canvas =====
+  const app = document.getElementById('app');
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D を初期化できませんでした');
+  let W = 380, H = 400;
+  let lastDpr = 0;
+  let gameStarted = false;
+
+  function viewportWidth() {
+    return window.innerWidth || document.documentElement.clientWidth || 0;
+  }
+  function viewportHeight() {
+    let h = window.innerHeight || 0;
+    const ch = document.documentElement.clientHeight || 0;
+    if (ch > 0 && (h <= 0 || ch < h)) h = ch;
+    const vv = window.visualViewport;
+    if (vv && vv.height > 0 && (vv.scale || 1) <= 1.01 && (h <= 0 || vv.height < h)) h = vv.height;
+    return Math.floor(h);
+  }
+
+  function resizeCanvas() {
+    const wrap = document.getElementById('stageWrap');
+    const vw = viewportWidth();
+    const vh = viewportHeight();
+    const chrome = (document.getElementById('hud').offsetHeight + document.getElementById('controls').offsetHeight) || 200;
+
+    // Pin #app to the visible height so the controls stay on screen.
+    app.style.height = (vh > 0 ? vh : 400 + chrome) + 'px';
+    app.style.bottom = 'auto';
+    wrap.style.flex = '';
+    wrap.style.height = '';
+
+    let w = wrap.clientWidth;
+    let h = wrap.clientHeight;
+    if (!(w > 0)) w = Math.min(vw || 380, 440);
+    if (!(h > 0)) {
+      h = vh > 0 ? Math.max(120, vh - chrome) : 400;
+      wrap.style.flex = '0 0 auto';
+      wrap.style.height = h + 'px';
+    }
+
+    // Limit the backing store to stay well inside mobile canvas memory limits.
+    const dpr = Math.min(window.devicePixelRatio || 1, 3, Math.sqrt(4000000 / (w * h)));
+    if (w === W && h === H && dpr === lastDpr) return;
+    W = w; H = h; lastDpr = dpr;
+    canvas.width = Math.max(1, Math.round(W * dpr));
+    canvas.height = Math.max(1, Math.round(H * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (gameStarted) draw();
+  }
+
+  function safeResize() {
+    try { resizeCanvas(); } catch (err) { showGameError(err, '画面サイズ調整'); }
+  }
+  let resizeTimer = null;
+  function scheduleResize() {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(safeResize, 30);
+  }
+  window.addEventListener('resize', safeResize);
+  window.addEventListener('orientationchange', () => { safeResize(); setTimeout(safeResize, 300); });
+  window.addEventListener('load', safeResize);
+  window.addEventListener('pageshow', safeResize);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', scheduleResize);
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(scheduleResize);
+    ro.observe(document.getElementById('stageWrap'));
+  }
+  resizeCanvas();
+
+  // ===== Items UI =====
+  // Buttons are created once and updated in place; rebuilding them every frame drops taps on iOS.
+  const itemsRow = document.getElementById('itemsRow');
+  const itemEls = {};
+  function renderItems() {
+    if (!itemEls[ITEMS_DEF[0].id]) {
+      itemsRow.innerHTML = '';
+      ITEMS_DEF.forEach(d => {
+        const btn = document.createElement('button');
+        btn.className = 'item-btn';
+        btn.id = 'item-' + d.id;
+        btn.innerHTML = `<div>${d.icon} ${d.name}</div><div class="item-act"></div><div class="item-gauge"><div class="item-gauge-fill"></div></div>`;
+        btn.onclick = () => toggleHide(d.id);
+        itemsRow.appendChild(btn);
+        itemEls[d.id] = { btn, fill: btn.querySelector('.item-gauge-fill'), act: btn.querySelector('.item-act') };
+      });
+    }
+    state.items.forEach(it => {
+      const { btn, fill, act } = itemEls[it.id];
+      const label = state.hidingItem === it.id ? '出る' : it.cooling ? `あと${Math.ceil(it.regen - it.regenProg)}秒` : it.tag;
+      if (act.textContent !== label) act.textContent = label;
+      btn.classList.toggle('active', state.hidingItem === it.id);
+      btn.classList.toggle('cooling', !!it.cooling);
+      btn.classList.toggle('blink', state.hidingItem === it.id && it.remain <= 1.0 && it.remain > 0);
+
+      const pct = it.cooling ? (it.regenProg / it.regen) * 100 : (it.remain / it.max) * 100;
+      let col = '#22c55e';
+      if (it.cooling) col = '#38bdf8';
+      else if (pct < 33) col = '#ef4444';
+      else if (pct < 66) col = '#f59e0b';
+
+      fill.style.width = `${Math.max(0,Math.min(100,pct))}%`;
+      fill.style.background = col;
+    });
+  }
+
+  const isPlaying = () => state.running && !state.paused;
+
+  // ===== Sound =====
+  const KEY_SOUND = 'gekisha_sound_v1';
+  let soundOn = safeGet(KEY_SOUND, '1') !== '0';
+  let audio = null;
+  function unlockAudio() {
+    if (!soundOn) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audio) audio = new AC();
+      if (audio.state === 'suspended') audio.resume().catch(() => {});
+    } catch (e) { audio = null; }
+  }
+  ['pointerdown', 'touchend', 'click', 'keydown'].forEach(ev => window.addEventListener(ev, unlockAudio, true));
+  function tone(f1, f2, dur, vol, type = 'sine', delay = 0) {
+    if (!soundOn || !audio || audio.state !== 'running') return;
+    try {
+      const t = audio.currentTime + delay;
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(f1, t);
+      o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(audio.destination);
+      o.start(t); o.stop(t + dur + 0.02);
+    } catch (e) {}
+  }
+  const sfx = {
+    beat: (k) => { tone(150, 60, 0.14, 0.18 + k * 0.3, 'triangle'); tone(130, 55, 0.12, 0.12 + k * 0.22, 'triangle', 0.16); },
+    warn: () => { tone(880, 880, 0.09, 0.07, 'square'); tone(1175, 1175, 0.14, 0.07, 'square', 0.1); },
+    spotted: () => { tone(320, 90, 0.4, 0.14, 'sawtooth'); tone(340, 95, 0.4, 0.1, 'sawtooth'); },
+    relief: () => tone(520, 780, 0.18, 0.06),
+    shutter: () => { tone(1800, 600, 0.05, 0.08, 'square'); tone(1200, 400, 0.06, 0.06, 'square', 0.07); }
+  };
+
+  const currentItem = () => state.items.find(x => x.id === state.hidingItem);
+  function leaveCover(why) {
+    const it = currentItem();
+    if (!it) return;
+    it.remain = 0;
+    it.cooling = true;
+    it.regenProg = 0;
+    state.hidingItem = null;
+    addLog(`${why}: ${it.name} -> 回復待ち`);
+    renderItems();
+  }
+
+  function toggleHide(id) {
+    if (!isPlaying()) return;
+    if (state.hidingItem === id) {
+      leaveCover('解除');
+      return;
+    }
+    const it = state.items.find(x => x.id === id);
+    if (!it || it.cooling || it.remain <= 0) {
+      showToast('復活待ち中...');
+      return;
+    }
+    if (state.turnState === 'warn' && !state.hidingItem && state.turnTimer < 0.45) state.closeCall = true;
+    leaveCover('乗り換え');
+    state.hidingItem = it.id;
+    addLog(`隠れた: ${it.name}`);
+    renderItems();
+  }
+
+  // ===== Controls =====
+  const hasPointer = !!window.PointerEvent;
+  const EV_DOWN = hasPointer ? 'pointerdown' : 'touchstart';
+  const EV_MOVE = hasPointer ? 'pointermove' : 'touchmove';
+  const EV_UP = hasPointer ? 'pointerup' : 'touchend';
+  const EV_CANCEL = hasPointer ? 'pointercancel' : 'touchcancel';
+  const pointX = e => (e.touches && e.touches[0] ? e.touches[0].clientX : e.clientX);
+  const cancelDefault = e => { if (e.cancelable) e.preventDefault(); };
+
+  function bindHold(btn, dir) {
+    const start = (e) => { cancelDefault(e); if (isPlaying()) moveDir = dir; };
+    const end = (e) => { if (moveDir === dir) { cancelDefault(e); moveDir = 0; } };
+    btn.addEventListener(EV_DOWN, start, { passive: false });
+    window.addEventListener(EV_UP, end, { passive: false });
+    btn.addEventListener(EV_CANCEL, end, { passive: false });
+    btn.addEventListener('contextmenu', e => e.preventDefault());
+  }
+  bindHold(document.getElementById('btnBack'), 1); // back = increase dist
+  bindHold(document.getElementById('btnFwd'), -1); // fwd = decrease dist
+  window.addEventListener('blur', () => { moveDir = 0; dragStartX = null; });
+
+  const stageWrap = document.getElementById('stageWrap');
+  stageWrap.addEventListener(EV_DOWN, e => { dragStartX = pointX(e); });
+  stageWrap.addEventListener(EV_MOVE, e => {
+    if (dragStartX === null || !isPlaying()) return;
+    const x = pointX(e);
+    const dx = x - dragStartX;
+    dragStartX = x;
+    state.dist = Math.max(25, Math.min(270, state.dist - dx / stageLayout().scale));
+  });
+  window.addEventListener(EV_UP, () => { dragStartX = null; });
+  window.addEventListener(EV_CANCEL, () => { dragStartX = null; });
+
+  document.getElementById('btnPhoto').onclick = takePhoto;
+  document.getElementById('btnDisguise').onclick = useDisguise;
+
+  // Keyboard
+  const keyDir = c => (c === 'ArrowLeft' || c === 'KeyA') ? 1 : (c === 'ArrowRight' || c === 'KeyD') ? -1 : 0;
+  window.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const c = e.code;
+    if ((c === 'Escape' || c === 'KeyP') && !e.repeat) {
+      if (isPlaying()) document.getElementById('btnPause').click();
+      else if (document.getElementById('pauseModal').classList.contains('open')) document.getElementById('btnResume').click();
+      return;
+    }
+    if (!isPlaying()) return;
+    const dir = keyDir(c);
+    if (dir) { e.preventDefault(); moveDir = dir; return; }
+    if (c === 'Space' || c === 'Enter') { e.preventDefault(); if (!e.repeat) takePhoto(); return; }
+    if (e.repeat) return;
+    if (/^Digit[1-4]$/.test(c)) toggleHide(ITEMS_DEF[Number(c.slice(5)) - 1].id);
+    else if (c === 'KeyS' || c === 'ArrowDown') {
+      e.preventDefault();
+      const it = currentItem() || state.items.filter(x => !x.cooling).sort((a, b) => a.regen - b.regen)[0];
+      if (it) toggleHide(it.id); else showToast('使えるアイテムがない！');
+    } else if (c === 'KeyW' || c === 'ArrowUp') { e.preventDefault(); useDisguise(); }
+  });
+  window.addEventListener('keyup', e => {
+    const dir = keyDir(e.code);
+    if (dir && moveDir === dir) moveDir = 0;
+    if ((e.code === 'Space' || e.code === 'Enter') && isPlaying()) e.preventDefault();
+  });
+
+  // ===== Disguise =====
+  function needsAdForDisguise() {
+    return freeDisguiseDate === todayStr();
+  }
+  function useDisguise() {
+    if (!isPlaying() || state.disguiseTimer > 0) return;
+    if (state.disguisesLeft <= 0) { showToast('今回の変装はもう使い切った！', 1400); return; }
+    state.disguisesLeft--;
+    leaveCover('解除');
+    if (!needsAdForDisguise()) {
+      freeDisguiseDate = todayStr();
+      safeSet(KEY_FREE_DATE, freeDisguiseDate);
+      state.disguiseTimer = DISGUISE_DUR;
+      state.alert = 0;
+      addLog('変装使用（1日1回無料）');
+      showToast(`変装中！${DISGUISE_DUR}秒間バレない！`);
+    } else {
+      addLog('広告視聴（擬似）で変装使用');
+      showToast('AD視聴完了！変装発動！');
+      state.disguiseTimer = DISGUISE_DUR;
+      state.alert = 0;
+    }
+    state.stun = 0;
+    state.spotted = false;
+    updateHUD();
+  }
+
+  // ===== Risk and reward by distance =====
+  // 0 at the far edge of the range, 1 at the near edge.
+  const closeness = () => Math.max(0, Math.min(1, (SAFE_MAX - state.dist) / (SAFE_MAX - SAFE_MIN)));
+  const lerp = (a, b, k) => a + (b - a) * k;
+  function distanceScore() {
+    if (state.dist > SAFE_MAX) return 5;
+    return Math.round(lerp(5, 50, closeness())) + 5 * lv('lens');
+  }
+  const nextTurnDelay = () => 6.5 + Math.random() * 4;
+  const faceBlocked = () => state.passActive && Math.abs(state.passX - (stageLayout().targetX + 4)) < 18 * charScale();
+  function startWarn(dur, feint, heard) {
+    state.turnState = 'warn';
+    state.warnDur = dur;
+    state.turnTimer = dur;
+    state.feint = feint;
+    state.heard = heard;
+    state.closeCall = false;
+    state.spotted = false;
+    sfx.warn();
+  }
+  function getSpotted(ratio, msg) {
+    const dmg = Math.round(lerp(20, 50, closeness()) * ratio);
+    state.spotted = true;
+    state.alert += dmg;
+    state.stun = STUN_TIME;
+    state.shake = 0.4;
+    sfx.spotted();
+    addLog(`見られた！ 警戒+${dmg}`);
+    showToast(`${msg} 警戒度+${dmg}`, 1400);
+  }
+  function photoBlock() {
+    if (state.stun > 0) return { label: '動揺中', msg: '見つかった直後は撮れない！', locked: true };
+    if (state.hidingItem && state.hidingItem !== 'news') return { label: '撮影不可', msg: '隠れたまま撮れるのは新聞だけ！同じアイテムを押して出よう' };
+    if (state.turnState === 'look' && state.disguiseTimer <= 0) return { label: '撮影不可', msg: '見られている間は撮れない！', locked: true };
+    if (state.hotel && !state.activeScene) return { label: '待機中', msg: '今は撮る相手がいない…' };
+    return null;
+  }
+
+  // ===== Hotel finale =====
+  const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+  // The hotel's two photos share one evidence slot.
+  const evidenceCount = () => {
+    const ev = photos.filter(p => p.isEvidence);
+    return ev.filter(p => !p.hotel).length + (ev.some(p => p.hotel) ? 1 : 0);
+  };
+  const COATS = [['#e5e7eb', '#9ca3af'], ['#16a34a', '#166534'], ['#475569', '#1e293b'], ['#7c3aed', '#5b21b6'], ['#a16207', '#713f12']];
+  function makeCouple(real, bag, glasses, redHair, sameClothes) {
+    const c1 = pick(COATS), c2 = pick(COATS);
+    const a = sameClothes ? { ...LOOKS.target } : {
+      ...LOOKS.target, coat: c1[0], dark: c1[1], pants: '#334155', suit: false, long: true,
+      hat: Math.random() < 0.6 ? 'cap' : '', hatCol: pick(['#1f2937', '#7f1d1d', '#f8fafc'])
+    };
+    a.glasses = glasses;
+    const b = sameClothes ? { ...LOOKS.partner } : { ...LOOKS.partner, coat: c2[0], dark: c2[1] };
+    if (!redHair) {
+      b.hair = pick(['#111827', '#facc15', '#e5e7eb']);
+      b.longHair = Math.random() < 0.6;
+    }
+    return { real, bag, a, b, shot: false };
+  }
+  function buildLineup() {
+    const decoys = [
+      makeCouple(false, false, true, false, true),   // same blue suit and pink coat
+      makeCouple(false, true, false, true, false),   // has the bag and the hair, no sunglasses
+      makeCouple(false, true, true, false, false),   // looks like the target, different partner
+      makeCouple(false, false, true, true, false)    // no bag
+    ];
+    for (let i = decoys.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [decoys[i], decoys[j]] = [decoys[j], decoys[i]];
+    }
+    const realAt = 1 + Math.floor(Math.random() * 2);
+    const list = decoys.slice(0, realAt);
+    list.push(makeCouple(true, true, true, true, Math.random() < 0.25));
+    return list;
+  }
+  function startHotel(sc) {
+    state.hotel = { phase: 'glance', t: 0, sc, inShot: false, outShot: false, lineup: buildLineup(), idx: -1, couple: null, clock: 0, wrong: 0, fled: false };
+    state.prog = sc.at;
+    state.pace = 0;
+    state.passActive = false;
+    sc.state = 'hotel';
+    startWarn(1.2, false, false);
+    addLog('ホテル到着：ターゲットが周囲を確認');
+    showToast('ホテルに着いた！入るところと出るところを狙おう', 2600);
+  }
+  function setHotelPhase(phase) { state.hotel.phase = phase; state.hotel.t = 0; }
+  function openHotelScene(type, label, peakStart, peakEnd, dur) {
+    const extra = state.disguiseTimer > 0 ? 0.8 : 0;
+    state.activeScene = { type, label, state: 'active', timer: 0, peakStart, peakEnd: peakEnd + extra, dur: dur + extra };
+  }
+  function updateHotel(dt) {
+    const h = state.hotel;
+    h.t += dt;
+    const sc = state.activeScene;
+    if (sc) sc.timer += dt;
+    const expired = sc && sc.timer >= sc.dur;
+    if (expired) state.activeScene = null;
+
+    if (h.phase === 'glance' && state.turnState === 'idle') {
+      setHotelPhase('enter');
+      openHotelScene('hotelIn', '2人でホテルへ！', 1.0, 2.5, 3.5);
+      addLog('決定的場面開始: 2人でホテルへ！');
+    } else if (h.phase === 'enter' && !state.activeScene) {
+      if (expired) addLog('ホテルに入るところを撮り逃した');
+      setHotelPhase('react');
+    } else if (h.phase === 'react' && state.turnState === 'idle') {
+      setHotelPhase('goingIn');
+    } else if (h.phase === 'goingIn' && h.t > 0.8) {
+      setHotelPhase('wait');
+      addLog('張り込み開始');
+      showToast('張り込み開始！人違いが2回続くと本物は裏口へ逃げる', 2600);
+    } else if (h.phase === 'wait') {
+      h.clock += dt * 50;
+      if (h.fled) {
+        if (h.t > 2) setHotelPhase('done');
+      } else if (h.t > (h.idx < 0 ? 2.4 : 0.8)) {
+        h.idx++;
+        h.couple = h.lineup[h.idx];
+        setHotelPhase('exit');
+        // A mistake puts the real couple on guard, so they hurry past.
+        const wary = h.couple.real && h.wrong > 0;
+        openHotelScene('hotelOut', '誰か出てきた…', 0.5, wary ? 1.6 : 2.4, wary ? 2.0 : 2.9);
+        addLog(`カップル${h.idx + 1}組目が出てきた`);
+      }
+    } else if (h.phase === 'exit' && !state.activeScene) {
+      if (h.couple.real) {
+        if (expired) { addLog('ホテルを出るところを撮り逃した'); showToast('本物を見逃してしまった…', 1800); }
+        setHotelPhase('after');
+      } else {
+        setHotelPhase('leave');
+      }
+    } else if (h.phase === 'leave' && h.t > 0.5) {
+      h.couple = null;
+      setHotelPhase('wait');
+    } else if (h.phase === 'after' && state.turnState === 'idle') {
+      setHotelPhase('gone');
+    } else if (h.phase === 'gone' && h.t > 1.0) {
+      setHotelPhase('done');
+    }
+  }
+
+  // ===== Photo =====
+  function takePhoto() {
+    if (!isPlaying()) return;
+    const block = photoBlock();
+    if (block) {
+      showToast(block.msg, 1400);
+      return;
+    }
+    if (state.photoCool > 0) {
+      showToast(`回復中... ${state.photoCool.toFixed(1)}s`);
+      return;
+    }
+    state.photoCool = PHOTO_COOL;
+    sfx.shutter();
+
+    // Flash
+    const fl = document.getElementById('flash');
+    fl.style.opacity = '0.85';
+    setTimeout(() => { fl.style.opacity = '0'; }, 90);
+
+    let timingScore = 0, faceScore = 0, distScore = 0, disguiseBonus = 0, thrillBonus = 0;
+    let isScene = !!state.activeScene;
+    let faceHidden = false;
+    let isPeak = false;
+    let caption = '';
+    const hotel = state.hotel;
+    const isHotel = isScene && !!hotel;
+    const wrong = isHotel && state.activeScene.type === 'hotelOut' && !hotel.couple.real;
+    const fromCover = state.hidingItem === 'news';
+    let retry = false;
+
+    if (wrong) {
+      isScene = false;
+      hotel.couple.shot = true;
+      hotel.wrong++;
+      state.photoCool = 1.0;
+      state.shake = 0.3;
+      sfx.spotted();
+      if (hotel.wrong >= 2) { hotel.fled = true; caption = 'また人違い！本物は裏口から逃げた…'; }
+      else caption = '人違い！本物が警戒し始めた…';
+      if (state.disguiseTimer <= 0) state.alert = Math.min(100, state.alert + 20);
+    } else if (isScene) {
+      const sc = state.activeScene;
+      const t = sc.timer;
+      if (t >= sc.peakStart && t <= sc.peakEnd) {
+        timingScore = 60;
+        isPeak = true;
+      } else if (sc.type === 'hotelOut' || (t >= sc.peakStart - 0.6 && t <= sc.peakEnd + 0.6)) {
+        timingScore = 30;
+      } else {
+        timingScore = 10;
+      }
+
+      // Face check (passerby occlusion unless disguised)
+      if (state.disguiseTimer > 0 || !faceBlocked()) {
+        faceScore = 35;
+      } else {
+        faceHidden = true;
+        faceScore = 0;
+      }
+
+      // Distance score: the closer, the higher
+      distScore = distanceScore();
+
+      // Disguise bonus
+      if (state.disguiseTimer > 0 && isPeak) disguiseBonus = 30;
+
+      // Thrill bonus (alert >= 60)
+      if (state.alert >= 60 && timingScore >= 30) thrillBonus = 20;
+
+      if (timingScore < 30) {
+        // A mistimed shot is worthless; if it was early, the chance is still open.
+        retry = t < sc.peakStart;
+        timingScore = 0; faceScore = 0; distScore = 0; faceHidden = false;
+        caption = retry ? '早すぎた！まだ撮り直せる！' : '遅すぎた…決定的瞬間は過ぎた';
+        if (retry) {
+          state.photoCool = 0.6;
+          if (state.disguiseTimer <= 0) state.alert = Math.min(100, state.alert + 8);
+        }
+      }
+      else if (faceHidden) caption = 'あーーーっ！おじさん邪魔！！';
+      else if (disguiseBonus > 0) caption = 'まさかの展開…！バッチリ押さえた！';
+      else if (thrillBonus > 0) caption = 'バレる寸前！命がけの1枚！';
+      else if (isPeak && state.dist < RISK_LINE) caption = '超接近！ドアップの決定的瞬間！';
+      else if (isPeak) caption = 'ナイスタイミング！決定的な瞬間！';
+      else caption = t < sc.peakStart ? 'もう少し引きつけたかった…' : 'ちょっと出遅れた…';
+    } else {
+      caption = 'ただの夜道。シャッター音だけ響いた…';
+      if (state.disguiseTimer <= 0) {
+        state.alert = Math.min(100, state.alert + Math.round(lerp(8, 18, closeness())));
+      }
+    }
+
+    const raw = timingScore + faceScore + distScore + disguiseBonus + thrillBonus;
+    const isEvidence = timingScore >= 30 && raw >= 50;
+    const coverRate = fromCover && isScene ? 0.7 : 1;
+    let total = wrong ? -WRONG_PENALTY : Math.round(raw * coverRate);
+    let setBonus = 0;
+    if (isHotel && !wrong) {
+      const entering = state.activeScene.type === 'hotelIn';
+      total = Math.round(raw * HOTEL_RATE * coverRate);
+      if (isEvidence) {
+        if (entering) hotel.inShot = true;
+        else {
+          hotel.outShot = true;
+          if (hotel.inShot) setBonus = HOTEL_SET_BONUS;
+        }
+      }
+      total += setBonus;
+      if (!isEvidence) { /* keep the miss caption */ }
+      else if (setBonus) caption = '出入りの2枚がそろった！完全な証拠だ！';
+      else if (entering) caption = 'ホテルに入る瞬間を押さえた！';
+      else caption = '出てきた！本物を見極めた！';
+    }
+    const price = Math.max(0, total) * 10;
+
+    // Snapshot canvas
+    const snap = document.createElement('canvas');
+    snap.width = 240; snap.height = 240;
+    const sctx = snap.getContext('2d');
+    // Frame the target, zooming in further the closer the shot was taken.
+    const k = canvas.width / W;
+    const cs = charScale();
+    const size = Math.min(canvas.width, canvas.height, (hotel ? lerp(320, 190, closeness()) : lerp(320, 170, closeness())) * cs * k);
+    const focusX = (stageLayout().targetX + (hotel ? 20 : 10)) * k;
+    const focusY = (H * 0.62 - (hotel ? 75 : 50) * cs) * k;
+    const sx = Math.max(0, Math.min(canvas.width - size, focusX - size / 2));
+    const sy = Math.max(0, Math.min(canvas.height - size, focusY - size / 2));
+    draw(true);
+    sctx.drawImage(canvas, sx, sy, size, size, 0, 0, 240, 240);
+    draw();
+    const dataUrl = snap.toDataURL('image/jpeg', 0.8);
+
+    const photo = {
+      id: Date.now() + Math.random(),
+      time: state.time.toFixed(1),
+      img: dataUrl,
+      total, price, isEvidence, isPeak, isScene,
+      disguiseBonus, thrillBonus, faceHidden,
+      timingScore, faceScore, distScore,
+      hotel: isHotel && !wrong, wrong, setBonus, raw, coverRate,
+      caption,
+      sceneLabel: wrong ? '人違いのカップル' : isHotel ? (state.activeScene.type === 'hotelIn' ? 'ホテルに入る2人' : 'ホテルを出る2人') : isScene ? state.activeScene.label : 'ただの街並み',
+      sold: false
+    };
+    photos.push(photo);
+
+    if (wrong) {
+      addLog(`人違い撮影: -${WRONG_PENALTY}点`);
+      showToast(`【減点】-${WRONG_PENALTY}点！ ${caption}`, 2200);
+      state.activeScene.state = 'done';
+      state.activeScene = null;
+      updateHUD();
+      return;
+    }
+    addLog(`撮影: ${total}点 (T:${timingScore} F:${faceScore} D:${distScore} 変:${disguiseBonus} ス:${thrillBonus}${setBonus ? ' セット:' + setBonus : ''}) ${caption}`);
+    showToast(setBonus ? `【セットボーナス+${setBonus}】${total}点！ ${caption}` : `${isEvidence ? '【証拠】' : '【撮影】'}${total}点！ ${caption}`, 2400);
+
+    if (retry) { updateHUD(); return; }
+
+    // One shot per scene. The shutter sound makes the target turn around.
+    if (isScene) {
+      state.activeScene.state = 'done';
+      state.activeScene = null;
+    }
+    if (fromCover && isScene) {
+      // Shooting from behind the newspaper goes unnoticed but uses it up.
+      leaveCover('新聞越しに撮影');
+      state.turnState = 'idle';
+      state.heard = false;
+      state.turnTimer = nextTurnDelay();
+    } else if (state.disguiseTimer <= 0) {
+      const dur = lerp(1.5, 0.95, closeness()) + 0.15 * lv('silent');
+      if (state.turnState === 'warn') {
+        state.feint = false;
+        state.heard = true;
+        state.turnTimer = Math.min(state.turnTimer, dur);
+      } else {
+        startWarn(dur, false, true);
+      }
+      addLog(`シャッター音に反応（${state.turnTimer.toFixed(1)}秒後に振り向き）`);
+    }
+    updateHUD();
+  }
+
+  // ===== Main Loop =====
+  const nowMs = () => (window.performance && performance.now ? performance.now() : Date.now());
+  let lastT = nowMs();
+  let loopStopped = false;
+  let useTimerLoop = !window.requestAnimationFrame;
+  let gotFrame = false;
+  let frameSeq = 0;
+
+  function nextFrame() {
+    const seq = ++frameSeq;
+    const tick = (now) => {
+      if (seq !== frameSeq) return;
+      frameSeq++;
+      gotFrame = true;
+      loop(now);
+    };
+    if (useTimerLoop) setTimeout(() => tick(nowMs()), 16);
+    else requestAnimationFrame(tick);
+  }
+
+  function loop(now) {
+    if (loopStopped || window.__gameFailed) return;
+    try {
+      if (typeof now !== 'number' || !isFinite(now)) now = nowMs();
+      const dt = Math.max(0, Math.min(0.05, (now - lastT) / 1000));
+      lastT = now;
+      if (isPlaying()) update(dt);
+      draw();
+      nextFrame();
+    } catch (err) {
+      loopStopped = true;
+      state.running = false;
+      showGameError(err, 'ゲームループ');
+    }
+  }
+
+  function update(dt) {
+    state.time += dt;
+
+    // Move smoothly
+    const targetVel = moveDir * 115;
+    state.vel += (targetVel - state.vel) * Math.min(1, dt * 10);
+    state.dist = Math.max(25, Math.min(270, state.dist + state.vel * dt));
+
+    // Target changes pace now and then, so standing still is not always safe.
+    if (state.turnState === 'idle' && !state.activeScene && !state.hidingItem && !state.hotel) {
+      state.paceTimer -= dt;
+      if (state.paceTimer <= 0) {
+        if (state.pace !== 0) {
+          state.pace = 0;
+          state.paceTimer = 3 + Math.random() * 3;
+        } else {
+          const mid = 140;
+          const away = Math.abs(state.dist - mid) > 45 ? state.dist < mid : Math.random() < state.persona.away;
+          state.pace = (away ? 16 : -14) * state.persona.pace;
+          state.paceTimer = 3;
+          addLog(away ? 'ターゲットが早歩き' : 'ターゲットが減速');
+        }
+      }
+      const nd = state.dist + state.pace * dt;
+      if ((state.pace > 0 && nd < SAFE_MAX + 15) || (state.pace < 0 && nd > SAFE_MIN - 12)) state.dist = nd;
+    }
+
+    // Photo cooldown
+    if (state.photoCool > 0) state.photoCool = Math.max(0, state.photoCool - dt);
+    if (state.stun > 0) state.stun = Math.max(0, state.stun - dt);
+
+    // Disguise timer
+    if (state.disguiseTimer > 0) {
+      state.disguiseTimer = Math.max(0, state.disguiseTimer - dt);
+      state.alert = 0;
+    }
+
+    // Items timers
+    let needRenderItems = false;
+    state.items.forEach(it => {
+      if (state.hidingItem === it.id) {
+        it.remain -= dt;
+        needRenderItems = true;
+        if (it.remain <= 0) leaveCover('時間切れ');
+      } else if (it.cooling) {
+        it.regenProg += dt;
+        needRenderItems = true;
+        if (it.regenProg >= it.regen) {
+          it.cooling = false;
+          it.remain = it.max;
+          it.regenProg = 0;
+          addLog(`復活完了: ${it.name}`);
+        }
+      }
+    });
+    if (needRenderItems) renderItems();
+
+    // Progression
+    const isTooFar = state.dist > SAFE_MAX && !state.hotel;
+    const isTooClose = state.dist < SAFE_MIN;
+    const targetInside = !!state.hotel && (state.hotel.phase === 'wait' || state.hotel.phase === 'leave' || state.hotel.phase === 'gone' ||
+      (state.hotel.phase === 'exit' && !state.hotel.couple.real));
+
+    if (!isTooFar && !state.hidingItem && !state.hotel) {
+      state.prog += dt * PROG_SPEED;
+    }
+
+    // Lost timer
+    if (isTooFar) {
+      state.lostTimer += dt;
+      if (state.lostTimer >= LOST_LIMIT) {
+        return finishGame(false, '対象を見失った…');
+      }
+    } else {
+      state.lostTimer = Math.max(0, state.lostTimer - dt * 2);
+    }
+    document.getElementById('loseVignette').classList.toggle('active', state.lostTimer > 0.4);
+
+    // Alert logic
+    if (state.disguiseTimer <= 0) {
+      if (isTooClose && !state.hidingItem && !targetInside) state.alert += dt * 26;
+      else if (state.hidingItem) state.alert -= dt * currentItem().calm;
+      else if (state.dist < RISK_LINE) {
+        // Lingering close by steadily arouses suspicion.
+        if (!targetInside) state.alert += dt * lerp(2, 6, (RISK_LINE - Math.max(SAFE_MIN, state.dist)) / (RISK_LINE - SAFE_MIN));
+      }
+      else if (!isTooFar) state.alert -= dt * lerp(3, 6, Math.min(1, (state.dist - RISK_LINE) / (SAFE_MAX - RISK_LINE)));
+    }
+
+    // Turn back
+    const exposed = !state.hidingItem && state.disguiseTimer <= 0;
+    if (state.turnState === 'idle') {
+      if (!state.activeScene) state.turnTimer -= dt * state.persona.turn * (state.dist < RISK_LINE ? 1.5 : 1);
+    } else state.turnTimer -= dt;
+    if (state.turnState === 'idle' && state.turnTimer <= 0 && !state.activeScene && !state.hotel) {
+      const dur = 1.4 - 0.3 * closeness() - 0.1 * Math.min(1, state.prog / TOTAL_PROG);
+      startWarn(dur, !state.feint && state.time > 8 && Math.random() < 0.15, false);
+      addLog('振り向き予兆「！」');
+    } else if (state.turnState === 'warn' && state.turnTimer <= 0) {
+      if (state.feint) {
+        state.turnState = 'idle';
+        state.turnTimer = 3 + Math.random() * 2;
+        leaveCover('自動解除');
+        addLog('フェイント（振り向かず）');
+        showToast('…振り向かなかった。フェイントだ！', 1300);
+      } else {
+        state.turnState = 'look';
+        state.turnTimer = LOOK_TIME;
+        if (exposed) {
+          getSpotted(1, '見られた！');
+        } else if (state.hidingItem && state.disguiseTimer <= 0) {
+          sfx.relief();
+          const gain = (state.closeCall ? DODGE_BONUS : 0) + (currentItem().bonus || 0);
+          if (gain) {
+            state.bonus += gain;
+            if (state.closeCall) state.dodges++;
+            const what = state.closeCall ? 'ギリギリ回避' : '自販機で回避';
+            addLog(`${what} +${gain}点`);
+            showToast(`${state.closeCall ? 'ギリギリセーフ…！' : 'うまくやり過ごした！'} +${gain}点`, 1200);
+          }
+        }
+      }
+    } else if (state.turnState === 'look' && state.turnTimer <= 0) {
+      state.turnState = 'idle';
+      state.heard = false;
+      state.turnTimer = nextTurnDelay();
+      leaveCover('自動解除');
+    } else if (state.turnState === 'look' && exposed) {
+      // Staying in sight, or stepping out mid-look, keeps raising suspicion.
+      if (!state.spotted) getSpotted(0.65, 'まだ見られてる！');
+      state.alert += dt * 5;
+    }
+
+    state.alert = Math.max(0, Math.min(100, state.alert));
+
+    // Tension drives the heartbeat and vignette.
+    let goal = state.alert / 100;
+    if (state.disguiseTimer <= 0) {
+      if (state.turnState === 'warn') goal = Math.max(goal, 0.75);
+      if (state.turnState === 'look') goal = Math.max(goal, state.hidingItem ? 0.5 : 1);
+      if (isTooClose && !state.hidingItem) goal = Math.max(goal, 0.6);
+      else if (state.dist < RISK_LINE && !state.hidingItem) goal = Math.max(goal, 0.35);
+      if (state.activeScene) goal = Math.max(goal, 0.4);
+    }
+    if (isTooFar) goal = Math.max(goal, 0.3 + 0.5 * Math.min(1, state.lostTimer / LOST_LIMIT));
+    state.tension += (goal - state.tension) * Math.min(1, dt * (goal > state.tension ? 6 : 1.5));
+    state.beat += dt * (1.1 + state.tension * 1.5);
+    if (state.beat >= 1) {
+      state.beat -= 1;
+      if (state.tension > 0.25) sfx.beat(state.tension);
+    }
+    state.shake = Math.max(0, state.shake - dt);
+    if (state.alert >= 100) {
+      return finishGame(false, 'バレてしまった…！');
+    }
+
+    // Scenes
+    state.hintShow = false;
+    state.hintText = 'そろそろ何か起きそう…';
+    if (state.hotel) {
+      updateHotel(dt);
+      if (state.hotel.phase === 'wait' || state.hotel.phase === 'exit') {
+        state.hintShow = true;
+        state.hintText = '張り込み中…本物の2人だけを撮れ！';
+      }
+    } else state.activeScene = null;
+    for (const sc of state.scenes) {
+      if (state.hotel) break;
+      if (sc.state === 'wait' && state.prog >= sc.at - 6 && state.prog < sc.at) {
+        state.hintShow = true;
+        if (sc.type === 'hotelIn') state.hintText = 'この先にホテルがある…';
+      }
+      if (sc.type === 'hotelIn' && sc.state === 'wait' && state.prog >= sc.at && state.turnState === 'idle') {
+        startHotel(sc);
+        break;
+      }
+      if (sc.state === 'wait' && state.prog >= sc.at && state.turnState === 'idle') {
+        sc.state = 'active';
+        sc.timer = 0;
+        const extra = state.disguiseTimer > 0 ? 0.8 : 0;
+        sc.peakStart = 1.4;
+        sc.peakEnd = 2.7 + extra;
+        addLog(`決定的場面開始: ${sc.label}`);
+      }
+      if (sc.state === 'active') {
+        sc.timer += dt;
+        state.activeScene = sc;
+        if (sc.timer >= 4.2) sc.state = 'done';
+      }
+    }
+
+    // Passerby
+    state.passTimer -= dt;
+    if (!state.passActive && state.passTimer <= 0 && !state.hotel) {
+      state.passActive = true;
+      state.passX = -30;
+    }
+    if (state.passActive) {
+      state.passX += dt * 75;
+      if (state.passX > W + 40) {
+        state.passActive = false;
+        state.passTimer = 3 + Math.random() * 3;
+      }
+    }
+
+    // Log every 1 sec
+    const sInt = Math.floor(state.time);
+    if (sInt !== lastLogSec) {
+      lastLogSec = sInt;
+      addLog(`距離:${Math.round(state.dist)} 警戒:${Math.round(state.alert)} 進行:${Math.round(state.prog)}%`);
+    }
+
+    if (state.prog >= TOTAL_PROG || (state.hotel && state.hotel.phase === 'done')) {
+      state.prog = TOTAL_PROG;
+      const evCount = evidenceCount();
+      if (evCount >= 3) finishGame(true, '依頼完了！');
+      else finishGame(false, `証拠写真不足（${evCount}/3枚）`);
+    }
+
+    updateHUD();
+  }
+
+  let lastDisguiseHtml = '';
+  function updateHUD() {
+    document.getElementById('btnPause').disabled = !state.running;
+    document.getElementById('btnQuit').disabled = !state.running;
+    document.getElementById('hudDist').textContent = Math.round(state.dist);
+    const ev = evidenceCount();
+    document.getElementById('hudEv').textContent = `${ev}/4`;
+    document.getElementById('hudProg').textContent = `${Math.min(100, Math.round(state.prog))}%`;
+    document.getElementById('hudBest').textContent = bestScore;
+    document.getElementById('hudMoney').textContent = fmtMoney(totalMoney);
+
+    const af = document.getElementById('alertFill');
+    af.style.width = `${state.alert}%`;
+    af.style.background = state.alert >= 80 ? '#ef4444' : state.alert >= 50 ? '#f59e0b' : '#22c55e';
+    document.getElementById('alertVal').textContent = Math.round(state.alert);
+
+    const bp = document.getElementById('btnPhoto');
+    const block = photoBlock();
+    bp.classList.toggle('locked', !!block && !!block.locked);
+    bp.classList.toggle('cool', block ? !block.locked : state.photoCool > 0);
+    bp.textContent = block ? block.label : state.photoCool > 0 ? `${state.photoCool.toFixed(1)}s` : '写真';
+
+    const urgent = isPlaying() && state.turnState !== 'idle' && !state.hidingItem && state.disguiseTimer <= 0;
+    state.items.forEach(it => itemEls[it.id].btn.classList.toggle('urgent', urgent && !it.cooling));
+
+    const bd = document.getElementById('btnDisguise');
+    const canDisguise = state.disguisesLeft > 0 && state.disguiseTimer <= 0;
+    bd.classList.toggle('glow', state.hintShow && !state.hotel && canDisguise);
+    bd.classList.toggle('active', state.disguiseTimer > 0);
+    bd.classList.toggle('used', !canDisguise && state.disguiseTimer <= 0);
+    const adTag = needsAdForDisguise() && canDisguise ? '<span class="ad-badge">AD</span>' : '';
+    const bdHtml = (state.disguiseTimer > 0 ? `変装中<br>${state.disguiseTimer.toFixed(0)}s` : canDisguise ? `変装する<br>残${state.disguisesLeft}回` : '変装<br>使用済み') + adTag;
+    if (bdHtml !== lastDisguiseHtml) { bd.innerHTML = bdHtml; lastDisguiseHtml = bdHtml; }
+
+    const pill = document.getElementById('hintPill');
+    pill.classList.toggle('show', state.hintShow);
+    if (state.hintShow && pill.textContent !== state.hintText) pill.textContent = state.hintText;
+    document.getElementById('albumCount').textContent = photos.length;
+  }
+
+  // ===== Drawing =====
+  // The target stays fixed on the right; the player's detective moves left and right.
+  function stageLayout() {
+    const targetX = Math.max(W * 0.6, W - 72);
+    const scale = Math.max(0.1, (targetX - 30) / 270);
+    return { targetX, scale };
+  }
+
+  function charScale() { return Math.max(0.6, Math.min(1.15, (H * 0.62) / 190)); }
+
+  function drawLabel(text, x, y, color) {
+    const half = ctx.measureText(text).width / 2 + 6;
+    const cx = Math.max(half, Math.min(W - half, x));
+    if (state.hotel && y < H * 0.62) {
+      ctx.fillStyle = 'rgba(10,15,26,0.8)';
+      ctx.fillRect(cx - half, y - 14, half * 2, 19);
+    }
+    ctx.fillStyle = color;
+    ctx.textAlign = 'center';
+    ctx.fillText(text, cx, y);
+  }
+
+  // ===== Character art (local coords: feet at y=0, facing right) =====
+  const OUTLINE = '#0b0f1a';
+  function shape(fill, lw = 1.6) {
+    ctx.fillStyle = fill; ctx.fill();
+    if (lw) { ctx.lineWidth = lw; ctx.strokeStyle = OUTLINE; ctx.stroke(); }
+  }
+  function rrect(x, y, w, h, r, fill, lw) {
+    r = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+    shape(fill, lw);
+  }
+  function oval(x, y, rx, ry, fill, lw) {
+    ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); shape(fill, lw);
+  }
+  function poly(pts, fill, lw) {
+    ctx.beginPath();
+    ctx.moveTo(pts[0], pts[1]);
+    for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
+    ctx.closePath(); shape(fill, lw);
+  }
+  function line(x1, y1, x2, y2, color, lw) {
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+    ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.stroke();
+  }
+  function limb(x1, y1, x2, y2, color, w) {
+    line(x1, y1, x2, y2, OUTLINE, w + 3);
+    line(x1, y1, x2, y2, color, w);
+  }
+  function shadow(rx) { oval(0, 0, rx, 3.5, 'rgba(0,0,0,0.4)', 0); }
+
+  const LOOKS = {
+    detective: { skin: '#f6c99f', hair: '#3b2416', coat: '#d99a3d', dark: '#a86a22', pants: '#3f3a4a', shoes: '#2a1a10', hat: 'fedora', hatCol: '#7a4a24', band: '#2a1a10', long: true },
+    disguise: { skin: '#f6c99f', hair: '#3b2416', coat: '#a855f7', dark: '#7e22ce', pants: '#e5e7eb', shoes: '#f43f5e', hat: 'beret', hatCol: '#facc15', glasses: true, mustache: true, long: true },
+    target: { skin: '#eab48a', hair: '#111827', coat: '#3b82f6', dark: '#1d4ed8', pants: '#1e3a8a', shoes: '#111827', suit: true, glasses: true, tie: '#fbbf24' },
+    partner: { skin: '#f8d0b0', hair: '#c2410c', coat: '#ec4899', dark: '#be185d', pants: '#312e81', shoes: '#831843', longHair: true, long: true },
+    partner2: { skin: '#d9a074', hair: '#9ca3af', coat: '#14b8a6', dark: '#0f766e', pants: '#334155', shoes: '#111827', hat: 'cap', hatCol: '#334155', mustache: true },
+    passerby: { skin: '#e8b894', hair: '#4b5563', coat: '#94a3b8', dark: '#64748b', pants: '#475569', shoes: '#1f2937', suit: true, bald: true, wide: 3 }
+  };
+
+  // Same outfit; only the expression changes.
+  LOOKS.targetAlert = { ...LOOKS.target, angry: true };
+
+  function drawHead(L) {
+    const y = -72;
+    if (L.longHair) rrect(-14, y - 8, 16, 30, 7, L.hair);
+    oval(0, y, 12, 13, L.skin);
+    // hair
+    ctx.beginPath();
+    if (L.bald) {
+      ctx.moveTo(-12, y + 4); ctx.quadraticCurveTo(-14, y - 6, -8, y - 7); ctx.lineTo(-6, y + 3);
+    } else {
+      ctx.moveTo(-11, y + 5);
+      ctx.bezierCurveTo(-17, y - 18, 12, y - 20, 12.5, y - 5);
+      ctx.quadraticCurveTo(6, y - 6, 2, y - 9);
+      ctx.quadraticCurveTo(-2, y - 4, -5, y - 3);
+      ctx.lineTo(-6, y + 5);
+    }
+    ctx.closePath(); shape(L.hair, 1.4);
+    oval(-4, y + 2, 2.6, 3.2, L.skin, 1.2);
+    // face
+    oval(12, y + 2.5, 2.6, 2.4, L.skin, 0);
+    if (L.glasses) {
+      line(-3, y - 2, 4, y - 2, OUTLINE, 1.5);
+      rrect(2, y - 4.5, 11, 6, 2.5, '#0f172a', 1);
+      line(5, y - 3, 7, y - 3, L.angry ? '#f87171' : '#94a3b8', L.angry ? 2 : 1.2);
+      if (L.angry) line(2, y - 8, 11, y - 5, OUTLINE, 2.2);
+    } else {
+      oval(6.5, y - 1, 1.7, 2.3, OUTLINE, 0);
+      if (L.angry) line(3, y - 7, 10, y - 4, OUTLINE, 2);
+      else line(4, y - 5.5, 9, y - 5.5, L.hair === '#9ca3af' ? '#6b7280' : '#3b2416', 1.6);
+    }
+    if (L.mustache) oval(8.5, y + 6, 5, 2.2, L.hat === 'cap' ? '#6b7280' : '#2a1a10', 0);
+    else if (L.angry) oval(7.5, y + 7.5, 2.6, 2.2, '#7f1d1d', 1);
+    else line(6, y + 7.5, 9.5, y + 7, '#8a4b32', 1.4);
+    // hats
+    if (L.hat === 'fedora') {
+      poly([-11, y - 8, -8, y - 21, 0, y - 18, 7, y - 21, 11, y - 8], L.hatCol);
+      poly([-10.5, y - 9, -9.8, y - 13, 9.8, y - 13, 10.8, y - 9], L.band, 0);
+      oval(1, y - 8.5, 18, 3.2, L.hatCol);
+    } else if (L.hat === 'beret') {
+      oval(-1, y - 12, 15, 7, L.hatCol);
+      oval(-1, y - 19.5, 2, 2, L.hatCol, 1.2);
+    } else if (L.hat === 'cap') {
+      ctx.beginPath(); ctx.arc(0, y - 6, 12.5, Math.PI, 0); ctx.closePath(); shape(L.hatCol);
+      rrect(4, y - 8.5, 14, 4, 2, L.hatCol, 1.2);
+    }
+  }
+
+  function drawPerson(x, y, s, dir, L, o = {}) {
+    const walk = o.walk || 0;
+    const ph = o.phase || 0;
+    const sw = Math.sin(ph) * walk;
+    const bob = -Math.abs(Math.cos(ph)) * 1.8 * walk + Math.sin(state.time * 2.5 + x) * 0.5;
+    const wd = L.wide || 0;
+    ctx.save();
+    ctx.translate(x, y); ctx.scale(s * dir, s);
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    shadow(15 + wd);
+    // legs
+    [[-4, -sw, L.shoes], [4, sw, L.shoes]].forEach(([lx, k]) => {
+      const fx = lx + k * 9, fy = -4 - Math.max(0, k) * 3;
+      limb(lx, -28, fx, fy, L.pants, 7);
+      rrect(fx - 4.5, fy - 2, 12, 6, 3, L.shoes, 1.3);
+    });
+    ctx.translate(0, bob);
+    // back arm
+    const bx = -3 + sw * 8;
+    limb(-3, -52, bx, -33, L.dark, 6);
+    oval(bx, -31, 3.6, 3.6, L.skin, 1.2);
+    if (o.briefcase) {
+      rrect(bx - 3, -32, 6, 5, 1.5, '#1f2937', 1);
+      rrect(bx - 10, -28, 20, 14, 2, '#78350f');
+      rrect(bx - 2, -23, 4, 3, 0.5, '#fbbf24', 0);
+    }
+    // neck + torso
+    rrect(-3.5, -63, 8, 9, 2, L.skin, 1.2);
+    const hem = L.long ? -20 : -27;
+    poly([-9 - wd, -57, 9 + wd, -57, 11 + wd + (L.long ? 3 : 0), hem, -11 - wd - (L.long ? 3 : 0), hem], L.coat);
+    poly([-8.5 - wd, -56, -4 - wd, -56, -6 - wd, hem - 1, -10 - wd - (L.long ? 3 : 0), hem - 1], L.dark, 0);
+    if (L.suit) {
+      poly([1, -57, 9, -57, 7, -44], '#f8fafc', 1);
+      poly([5, -56, 7.5, -56, 8, -47, 6.8, -45, 5.5, -48], L.tie || '#b91c1c', 0);
+    } else if (L.long) {
+      poly([0, -58, 10, -58, 7, -48], L.dark, 1.2);
+      rrect(-10.5, -40, 22.5, 4, 1, L.dark, 0);
+      rrect(4, -40.5, 5, 5, 1, '#fde68a', 1);
+      oval(8, -33, 1.2, 1.2, OUTLINE, 0); oval(8.5, -27, 1.2, 1.2, OUTLINE, 0);
+    } else {
+      line(6, -55, 7, hem - 2, L.dark, 2);
+    }
+    drawHead(L);
+    // front arm
+    let hx = 3 - sw * 8, hy = -33;
+    if (o.pose === 'reach') { hx = 19; hy = -44; }
+    if (o.pose === 'wave') { hx = 17; hy = -58 + Math.sin(state.time * 8) * 3; }
+    if (o.pose === 'phone') { hx = -3; hy = -66; }
+    if (o.pose === 'camera') { hx = 14; hy = -47; }
+    if (o.pose === 'phone') {
+      limb(3, -52, 8, -47, L.coat, 6); limb(8, -47, hx, hy, L.coat, 6);
+      rrect(-7, -77, 6, 14, 2, '#0f172a', 1);
+      ctx.strokeStyle = '#7dd3fc'; ctx.lineWidth = 1.8;
+      [6, 11].forEach(r => { ctx.beginPath(); ctx.arc(16, -66, r, -0.7, 0.7); ctx.stroke(); });
+    } else {
+      limb(3, -52, hx, hy, L.coat, 6);
+    }
+    if (o.pose === 'camera') {
+      rrect(10, -54, 13, 10, 2, '#1f2937', 1.3);
+      rrect(22, -52, 5, 6, 1, '#475569', 1.2);
+      oval(14, -52, 1.2, 1.2, '#f87171', 0);
+    }
+    if (o.envelope) {
+      rrect(hx, hy - 7, 13, 9, 1, '#fde68a', 1.2);
+      line(hx + 1, hy - 6, hx + 6.5, hy - 2, '#b45309', 1);
+      line(hx + 6.5, hy - 2, hx + 12, hy - 6, '#b45309', 1);
+    }
+    oval(hx, hy, 3.8, 3.8, L.skin, 1.2);
+    ctx.restore();
+  }
+
+  function drawVendingMachine() {
+    // glow
+    const g = ctx.createRadialGradient(0, -60, 5, 0, -60, 60);
+    g.addColorStop(0, 'rgba(186,230,253,0.28)'); g.addColorStop(1, 'rgba(186,230,253,0)');
+    ctx.fillStyle = g; ctx.fillRect(-60, -120, 120, 120);
+    shadow(32);
+    poly([22, -100, 30, -94, 30, -4, 22, 0], '#991b1b');
+    rrect(-26, -100, 50, 100, 4, '#dc2626', 1.8);
+    rrect(-22, -96, 42, 9, 2, '#fff', 1);
+    ctx.fillStyle = '#dc2626'; ctx.font = 'bold 7px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('DRINKS', -1, -89);
+    rrect(-22, -84, 42, 46, 2, '#e0f2fe', 1.3);
+    const cols = ['#f59e0b', '#22c55e', '#3b82f6', '#ef4444', '#a855f7', '#78350f'];
+    for (let r = 0; r < 3; r++) {
+      const ry = -82 + r * 15;
+      for (let c = 0; c < 5; c++) {
+        const cx = -19.5 + c * 8;
+        rrect(cx, ry + 1, 5.5, 9, 1.5, cols[(r * 2 + c) % cols.length], 0.6);
+        ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillRect(cx, ry + 4, 5.5, 2);
+        ctx.fillStyle = r === 2 ? '#ef4444' : '#2563eb'; ctx.fillRect(cx + 1, ry + 11.5, 3.5, 1.8);
+      }
+      ctx.fillStyle = '#94a3b8'; ctx.fillRect(-21, ry + 10, 40, 1.2);
+    }
+    poly([-20, -40, -8, -82, -3, -82, -15, -40], 'rgba(255,255,255,0.25)', 0);
+    rrect(6, -35, 14, 12, 1.5, '#f1f5f9', 1);
+    ctx.fillStyle = '#22c55e'; ctx.fillRect(8, -33, 7, 3);
+    ctx.fillStyle = '#111827'; ctx.fillRect(16.5, -33, 1.6, 5); ctx.fillRect(8, -28, 6, 2.5);
+    rrect(-20, -33, 20, 8, 4, 'rgba(255,255,255,0.85)', 0);
+    rrect(-19, -19, 36, 12, 2, '#111827', 1.3);
+    ctx.fillStyle = '#374151'; ctx.fillRect(-17, -17, 32, 4);
+  }
+
+  function drawCover(x, y, s, id, L) {
+    ctx.save();
+    ctx.translate(x, y); ctx.scale(s, s);
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    const peek = Math.sin(state.time * 3) * 1.5;
+    const head = (hx, hy) => { ctx.save(); ctx.translate(hx, hy + 72); drawHead(L); ctx.restore(); };
+    if (id === 'vend') {
+      rrect(18 + peek, -52, 18, 40, 6, L.coat);
+      head(30 + peek, -62);
+      drawVendingMachine();
+      oval(29, -48, 3.8, 4.2, L.skin, 1.2);
+    } else if (id === 'news') {
+      ctx.restore();
+      drawPerson(x, y, s, 1, L, { pose: 'reach' });
+      ctx.save();
+      ctx.translate(x, y); ctx.scale(s, s);
+      ctx.lineJoin = 'round';
+      poly([-6, -84, 12, -80, 12, -44, -6, -48], '#e5e7eb');
+      poly([12, -80, 30, -84, 30, -48, 12, -44], '#f8fafc');
+      ctx.fillStyle = '#374151'; ctx.fillRect(-3, -78, 12, 4); ctx.fillRect(15, -77, 11, 9);
+      for (let i = 0; i < 6; i++) {
+        ctx.fillStyle = '#9ca3af';
+        ctx.fillRect(-3, -71 + i * 3.6, 12, 1.5);
+        if (i > 1) ctx.fillRect(15, -71 + i * 3.6, 12, 1.5);
+      }
+      oval(-6, -62, 3.8, 4, L.skin, 1.2); oval(30, -62, 3.8, 4, L.skin, 1.2);
+    } else if (id === 'box') {
+      shadow(28);
+      limb(-8, -12, -8, -4, L.pants, 7); limb(8, -12, 8, -4, L.pants, 7);
+      rrect(-13, -6, 12, 6, 3, L.shoes, 1.3); rrect(3, -6, 12, 6, 3, L.shoes, 1.3);
+      poly([-24, -58, -14, -68, 30, -68, 20, -58], '#d6a46a');
+      poly([20, -58, 30, -68, 30, -20, 20, -10], '#9a6a3a');
+      rrect(-24, -58, 44, 48, 1.5, '#c08a50');
+      poly([-7, -58, 3, -58, 13, -68, 3, -68], '#e8c99a', 0);
+      rrect(-7, -58, 10, 12, 0.5, '#e8c99a', 0);
+      rrect(-14, -42, 26, 8, 4, '#1c120a', 1);
+      oval(-5 + peek, -38, 2.6, 2.6, '#fff', 0); oval(5 + peek, -38, 2.6, 2.6, '#fff', 0);
+      oval(-4 + peek, -38, 1.3, 1.5, OUTLINE, 0); oval(6 + peek, -38, 1.3, 1.5, OUTLINE, 0);
+      line(-18, -16, -18, -26, '#6b4423', 1.6); line(-21, -23, -18, -26, '#6b4423', 1.6); line(-15, -23, -18, -26, '#6b4423', 1.6);
+    } else {
+      shadow(28);
+      head(peek, -74);
+      const blobs = [[-16, -40, 14], [16, -40, 14], [0, -52, 17], [-10, -56, 12], [11, -57, 12], [0, -38, 16]];
+      blobs.forEach(b => oval(b[0], b[1], b[2] + 1.6, b[2] + 1.6, OUTLINE, 0));
+      blobs.forEach(b => oval(b[0], b[1], b[2], b[2], '#15803d', 0));
+      [[-10, -58, 8], [4, -60, 9], [14, -46, 8], [-16, -44, 7], [0, -46, 9]].forEach(b => oval(b[0], b[1], b[2], b[2] * 0.8, '#22c55e', 0));
+      poly([-18, -28, 18, -28, 13, 0, -13, 0], '#b45309');
+      rrect(-21, -32, 42, 8, 2, '#d97706');
+    }
+    ctx.restore();
+  }
+
+  function drawHotel(x, y, s) {
+    ctx.save();
+    ctx.translate(x, y); ctx.scale(s, s);
+    ctx.lineJoin = 'round';
+    rrect(-78, -230, 170, 230, 3, '#3b1d4a', 2);
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 5; c++) {
+      ctx.fillStyle = (r * 3 + c * 7) % 4 === 0 ? 'rgba(251,191,36,0.55)' : 'rgba(244,114,182,0.18)';
+      ctx.fillRect(-66 + c * 30, -220 + r * 26, 18, 16);
+    }
+    // entrance
+    rrect(-44, -104, 88, 104, 3, '#1a0b24', 2);
+    const g = ctx.createLinearGradient(0, -98, 0, 0);
+    g.addColorStop(0, '#fef3c7'); g.addColorStop(1, '#c7d2fe');
+    rrect(-38, -98, 76, 98, 1, g, 0);
+    ctx.fillStyle = 'rgba(71,85,105,0.3)'; ctx.fillRect(-1.5, -98, 3, 98);
+    ctx.fillStyle = '#9f1239'; ctx.fillRect(-38, -8, 76, 8);
+    poly([-54, -104, 54, -104, 46, -116, -46, -116], '#be185d');
+    // neon sign
+    const flick = Math.sin(state.time * 13) > 0.96 ? 0.6 : 1;
+    rrect(-46, -146, 92, 26, 6, '#1a0b24', 1.5);
+    ctx.save();
+    ctx.globalAlpha = flick;
+    ctx.shadowColor = '#f472b6'; ctx.shadowBlur = 12;
+    ctx.strokeStyle = '#f472b6'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#fbcfe8'; ctx.font = '900 17px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('HOTEL', 0, -127);
+    ctx.restore();
+    ctx.restore();
+  }
+
+  // Returns the lead character's look, or null when nobody is drawn by the caller.
+  function drawHotelPeople(targetX, footY, cs, forPhoto, labelY) {
+    const h = state.hotel;
+    const gap = 40 * Math.min(cs, 1);
+    const doorX = targetX + 20;
+    const reacting = state.turnState !== 'idle';
+    const lead = h.couple ? h.couple.a : LOOKS.target;
+    const mate = h.couple ? h.couple.b : LOOKS.partner;
+    const bag = h.couple ? h.couple.bag : true;
+    const pair = (ax, bx, dirA, dirB, alpha, size, walk) => {
+      ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+      const o = { walk, phase: state.time * 9 };
+      drawPerson(bx, footY, cs * size, dirB, mate, { ...o, phase: o.phase + 2 });
+      drawPerson(ax, footY, cs * size, dirA, lead, { ...o, briefcase: bag });
+      ctx.restore();
+    };
+    const sc = state.activeScene;
+    let carry = null;
+    if (h.phase === 'glance' || h.phase === 'react' || h.phase === 'after') {
+      drawPerson(targetX + gap, footY, cs, -1, mate);
+      carry = lead;
+    } else if (h.phase === 'enter') {
+      const k = Math.min(1, h.t / 0.8);
+      pair(targetX, targetX + gap + (1 - k) * 30, 1, k < 1 ? -1 : 1, 1, 1, k < 1 ? 0.8 : 0);
+    } else if (h.phase === 'goingIn') {
+      const k = Math.min(1, h.t / 0.8);
+      pair(lerp(targetX, doorX - 8, k), lerp(targetX + gap, doorX + 10, k), 1, -1, 1 - k, 1 - k * 0.15, 0.8);
+    } else if (h.phase === 'exit') {
+      const k = Math.min(1, h.t / 0.5);
+      pair(lerp(doorX - 6, targetX, k), lerp(doorX + 8, targetX + gap, k), -1, -1, k, 0.85 + k * 0.15, k < 1 ? 0.8 : 0);
+    } else if (h.phase === 'leave' || h.phase === 'gone') {
+      const k = Math.min(1, h.t / (h.phase === 'leave' ? 0.5 : 1.0));
+      pair(targetX + k * 90, targetX + gap + k * 90, 1, 1, 1 - k, 1, 1);
+    }
+    if (sc && !reacting) {
+      ctx.font = 'bold 13px sans-serif';
+      const isPeak = sc.timer >= sc.peakStart && sc.timer <= sc.peakEnd;
+      if (sc.type === 'hotelIn') drawLabel(isPeak ? '★今だ！★' : sc.label, doorX, labelY, isPeak ? '#f59e0b' : '#e2e8f0');
+      else if (!forPhoto) drawLabel(sc.label, doorX, labelY, '#e2e8f0');
+    }
+    return carry;
+  }
+
+  function drawStakeoutInfo(groundY) {
+    const h = state.hotel;
+    if (['wait', 'exit', 'leave'].indexOf(h.phase) < 0) return;
+    const mins = 22 * 60 + 10 + Math.floor(h.clock);
+    const hh = String(Math.floor(mins / 60) % 24).padStart(2, '0'), mm = String(mins % 60).padStart(2, '0');
+    const y = H - groundY > 110 ? groundY + 52 : 44;
+    const w = Math.min(W - 20, 300), x = (W - w) / 2;
+    rrect(x, y, w, 50, 8, 'rgba(10,15,26,0.85)', 0);
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 12px sans-serif'; ctx.fillStyle = '#f9a8d4';
+    ctx.fillText(`${hh}:${mm}　本物の特徴（服や帽子は変わるかも）`, W / 2, y + 19);
+    ctx.font = 'bold 12px sans-serif'; ctx.fillStyle = '#f8fafc';
+    ctx.fillText('茶色のカバン・サングラス・赤いロングヘア', W / 2, y + 39);
+  }
+
+  function draw(forPhoto) {
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#0b1224';
+    ctx.fillRect(0, 0, W, H);
+    ctx.save();
+    if (!forPhoto && state.shake > 0 && isPlaying()) {
+      const m = state.shake * 14;
+      ctx.translate(Math.sin(state.time * 90) * m, Math.cos(state.time * 70) * m * 0.6);
+    }
+
+    // Night sky
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, '#0b1224');
+    grad.addColorStop(0.65, '#172038');
+    grad.addColorStop(1, '#111827');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Buildings silhouette
+    ctx.fillStyle = '#0d1528';
+    const scroll = (state.prog * 14) % 120;
+    for (let x = -scroll; x < W + 120; x += 60) {
+      const bh = 80 + ((Math.floor((x + scroll) / 60) * 37) % 60);
+      ctx.fillRect(x, H * 0.62 - bh, 52, bh);
+      // windows
+      ctx.fillStyle = 'rgba(251,191,36,0.22)';
+      ctx.fillRect(x + 10, H * 0.62 - bh + 14, 10, 12);
+      ctx.fillRect(x + 30, H * 0.62 - bh + 34, 10, 12);
+      ctx.fillStyle = '#0d1528';
+    }
+
+    // Street ground
+    const groundY = H * 0.62;
+    ctx.fillStyle = '#1f2937';
+    ctx.fillRect(0, groundY, W, H - groundY);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(0, groundY, W, 3);
+
+    // Safe distance zone visual
+    const { targetX, scale } = stageLayout();
+    const detX = targetX - state.dist * scale;
+    const safeX1 = targetX - SAFE_MAX * scale;
+    const safeX2 = targetX - SAFE_MIN * scale;
+    const riskX = targetX - RISK_LINE * scale;
+    if (!forPhoto) {
+      // Green (safe, low value) to orange (risky, high value)
+      const zg = ctx.createLinearGradient(safeX1, 0, safeX2, 0);
+      zg.addColorStop(0, 'rgba(34,197,94,0.10)');
+      zg.addColorStop(0.55, 'rgba(132,204,22,0.16)');
+      zg.addColorStop(0.65, 'rgba(245,158,11,0.22)');
+      zg.addColorStop(1, 'rgba(249,115,22,0.38)');
+      ctx.fillStyle = zg;
+      ctx.fillRect(safeX1, groundY + 4, safeX2 - safeX1, H - groundY - 4);
+      ctx.fillStyle = 'rgba(239,68,68,0.16)';
+      ctx.fillRect(safeX2, groundY + 4, targetX - safeX2, H - groundY - 4);
+      ctx.setLineDash([4, 4]);
+      [[safeX1, 'rgba(34,197,94,0.5)'], [riskX, 'rgba(245,158,11,0.4)'], [safeX2, 'rgba(239,68,68,0.6)']].forEach(([x, c]) => {
+        ctx.strokeStyle = c;
+        ctx.beginPath(); ctx.moveTo(x, groundY); ctx.lineTo(x, H); ctx.stroke();
+      });
+      ctx.setLineDash([]);
+    }
+
+    const cs = charScale();
+    const footY = groundY + 2;
+    const topY = footY - 104 * cs;
+    const advancing = !state.hotel && !state.hidingItem && state.dist <= SAFE_MAX && !state.activeScene && state.turnState === 'idle';
+
+    const hotelAt = SCENES_DEF[SCENES_DEF.length - 1].at;
+    const hotelOffset = state.hotel ? 0 : Math.max(0, hotelAt - state.prog) * 30;
+    if (hotelOffset < 200) drawHotel(targetX + 20 + hotelOffset, groundY, cs);
+
+    // Active Scene partner
+    const sc = state.activeScene;
+    let leadLook = LOOKS.target;
+    if (state.hotel) leadLook = drawHotelPeople(targetX, footY, cs, forPhoto, Math.max(14, groundY - 154 * cs));
+    else if (sc) {
+      const isPeak = sc.timer >= sc.peakStart && sc.timer <= sc.peakEnd;
+      if (sc.type !== 'phone') {
+        const px = targetX + 44 * Math.min(cs, 1);
+        drawPerson(px, footY, cs, -1, sc.type === 'meet2' ? LOOKS.partner2 : LOOKS.partner,
+          { pose: sc.type === 'handoff' ? 'reach' : 'wave' });
+      }
+      ctx.font = 'bold 13px sans-serif';
+      drawLabel(isPeak ? '★今だ！★' : sc.label, targetX + 16, topY, isPeak ? '#f59e0b' : '#e2e8f0');
+    }
+
+    // Target person
+    if (!leadLook) {
+      // drawn by the hotel sequence
+    } else if (state.turnState === 'look') {
+      const reach = Math.max(180, targetX - detX + 30);
+      const sweep = Math.sin(state.time * 6) * 8;
+      const eyeY = footY - 72 * cs;
+      const cone = ctx.createLinearGradient(targetX, 0, targetX - reach, 0);
+      cone.addColorStop(0, state.spotted ? 'rgba(239,68,68,0.6)' : 'rgba(251,191,36,0.4)');
+      cone.addColorStop(1, state.spotted ? 'rgba(239,68,68,0.08)' : 'rgba(251,191,36,0.05)');
+      ctx.fillStyle = cone;
+      ctx.beginPath();
+      ctx.moveTo(targetX - 8, eyeY);
+      ctx.lineTo(targetX - reach, groundY - 125 + sweep);
+      ctx.lineTo(targetX - reach, groundY + 10);
+      ctx.closePath();
+      ctx.fill();
+      drawPerson(targetX, footY, cs, -1, state.hotel ? { ...leadLook, angry: true } : LOOKS.targetAlert, { briefcase: true, pose: state.spotted ? 'reach' : '' });
+      if (!forPhoto) {
+        ctx.font = 'bold 14px sans-serif';
+        drawLabel(state.spotted ? '誰だ！？' : '…気のせいか？', targetX, state.hotel ? Math.max(14, groundY - 154 * cs) : topY + 6, state.spotted ? '#f87171' : '#fde68a');
+      }
+    } else {
+      const pose = !sc ? '' : sc.type === 'phone' ? 'phone' : sc.type === 'handoff' ? 'reach' : 'wave';
+      const shake = state.turnState === 'warn' ? Math.sin(state.time * 40) * 1.2 : 0;
+      const rate = state.pace > 0 ? 12 : state.pace < 0 ? 4 : 7;
+      drawPerson(targetX + shake, footY, cs, 1, leadLook, {
+        walk: advancing ? (state.pace > 0 ? 1.1 : state.pace < 0 ? 0.4 : 0.7) : 0, phase: state.time * rate, briefcase: true,
+        pose, envelope: !!sc && sc.type === 'handoff'
+      });
+      if (!forPhoto && advancing && state.pace !== 0) {
+        ctx.font = 'bold 12px sans-serif';
+        drawLabel(state.pace > 0 ? '早歩き！' : 'ゆっくり…', targetX, topY + 8, '#cbd5e1');
+      }
+    }
+
+    // Turn back warn mark
+    if (state.turnState === 'warn') {
+      const left = Math.max(0, state.turnTimer / state.warnDur);
+      ctx.fillStyle = '#ef4444';
+      ctx.font = `900 ${Math.round(30 + 10 * (1 - left) + Math.sin(state.time * 25) * 2)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('!', targetX, topY + 6);
+      if (!forPhoto) {
+        if (state.heard) {
+          ctx.font = 'bold 13px sans-serif';
+          drawLabel('今の音は…？', targetX - 62, topY, '#fde68a');
+        }
+        ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(targetX - 20, topY + 11, 40, 5);
+        ctx.fillStyle = '#ef4444'; ctx.fillRect(targetX - 20, topY + 11, 40 * left, 5);
+      }
+    }
+
+    // Passerby
+    if (state.passActive) {
+      drawPerson(state.passX, footY + 2, cs * 1.05, 1, LOOKS.passerby, { walk: 1, phase: state.passX / 7 });
+    }
+
+    // Detective
+    const detLook = state.disguiseTimer > 0 ? LOOKS.disguise : LOOKS.detective;
+    if (forPhoto) {
+      // Photos show what the detective's camera sees.
+    } else if (state.hidingItem) {
+      drawCover(Math.max(detX, 30 * cs), footY, cs, state.hidingItem, detLook);
+    } else {
+      const moving = Math.min(1, Math.abs(state.vel) / 80);
+      const nervous = state.disguiseTimer <= 0 && (state.tension > 0.5 || state.turnState !== 'idle');
+      drawPerson(detX + (nervous ? Math.sin(state.time * 50) * 0.8 : 0), footY, cs, 1, detLook, {
+        walk: Math.max(moving, advancing ? 0.6 : 0),
+        phase: moving > 0.1 ? -state.dist / 6 : state.time * 7,
+        pose: 'camera'
+      });
+      if (nervous) {
+        const drop = (state.time * 1.8) % 1;
+        ctx.save();
+        ctx.translate(detX - 15 * cs, footY - (80 - drop * 10) * cs); ctx.scale(cs, cs);
+        ctx.beginPath(); ctx.moveTo(0, -7); ctx.quadraticCurveTo(7, 3, 0, 4); ctx.quadraticCurveTo(-7, 3, 0, -7);
+        shape('#7dd3fc', 1.2);
+        ctx.restore();
+        if (!forPhoto && state.turnState !== 'idle') {
+          ctx.font = '900 15px sans-serif';
+          drawLabel('隠れろ！', detX, Math.max(16, targetX - detX < 140 ? topY - 20 : topY - 2), '#fca5a5');
+        }
+      }
+      if (state.disguiseTimer > 0) {
+        ctx.font = 'bold 11px sans-serif';
+        drawLabel('変装中', detX, topY + 4, '#fff');
+      }
+    }
+
+    ctx.restore();
+
+    // Control guides and tension effects (left out of photos)
+    if (!forPhoto) {
+      if (state.running) {
+        const b = state.beat;
+        const pulse = Math.max(Math.exp(-b * 9), b > 0.25 ? 0.7 * Math.exp(-(b - 0.25) * 9) : 0);
+        const k = Math.max(0, (state.tension - 0.15) / 0.85);
+        const a = 0.25 + k * (0.35 + pulse * 0.3);
+        const r = Math.max(W, H) * 0.75;
+        const vg = ctx.createRadialGradient(W / 2, H / 2, r * (0.55 - k * 0.2 - pulse * k * 0.05), W / 2, H / 2, r);
+        const col = `${Math.round(10 + 170 * k)},${Math.round(8 + 10 * k)},${Math.round(20 + 10 * k)}`;
+        vg.addColorStop(0, `rgba(${col},0)`);
+        vg.addColorStop(1, `rgba(${col},${Math.min(0.85, a).toFixed(3)})`);
+        ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+        if (state.shake > 0) {
+          ctx.fillStyle = `rgba(239,68,68,${(state.shake * 0.6).toFixed(3)})`;
+          ctx.fillRect(0, 0, W, H);
+        }
+        if (sc && sc.type !== 'hotelOut' && sc.timer >= sc.peakStart && sc.timer <= sc.peakEnd) {
+          const fx = targetX + (sc.type === 'phone' ? 0 : 22), hw = 48 * cs, t = footY - 100 * cs, bt = footY + 4, c = 12;
+          ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 3;
+          ctx.beginPath();
+          [[-1, t, 1], [1, t, 1], [-1, bt, -1], [1, bt, -1]].forEach(([sx, yy, sy]) => {
+            const xx = Math.min(W - 3, fx + sx * hw);
+            ctx.moveTo(xx - sx * c, yy); ctx.lineTo(xx, yy); ctx.lineTo(xx, yy + sy * c);
+          });
+          ctx.stroke();
+        }
+      }
+      ctx.font = 'bold 12px sans-serif';
+      const targetLabelX = Math.min(targetX, W - 38);
+      const unknown = state.hotel && ['wait', 'exit', 'leave', 'gone', 'done'].indexOf(state.hotel.phase) >= 0;
+      if (!unknown) drawLabel('ターゲット', targetLabelX, groundY + 20, '#93c5fd');
+      else if (state.hotel.phase === 'exit') drawLabel('？？？', targetLabelX, groundY + 20, '#f9a8d4');
+      drawLabel('自分', Math.min(detX, targetLabelX - 52), groundY + 20, '#fbbf24');
+      if (state.hotel) { drawStakeoutInfo(groundY); ctx.font = 'bold 12px sans-serif'; }
+
+      const midX = (safeX1 + safeX2) / 2;
+      if (state.dist > SAFE_MAX && state.hotel) drawLabel('遠い！進む ▶', midX, groundY + 42, '#7dd3fc');
+      else if (state.dist > SAFE_MAX) drawLabel(`見失うまで${Math.max(0, LOST_LIMIT - state.lostTimer).toFixed(1)}秒！進む ▶`, midX, groundY + 42, '#7dd3fc');
+      else if (state.dist < SAFE_MIN) drawLabel('◀ 戻る！近い', midX, groundY + 42, '#fca5a5');
+      else if (state.dist < RISK_LINE) drawLabel(`接近中！距離ボーナス${distanceScore()}点`, midX, groundY + 42, '#fdba74');
+      else drawLabel(`距離ボーナス${distanceScore()}点（近いほど高い）`, midX, groundY + 42, '#4ade80');
+    }
+  }
+
+  // ===== Finish / Result =====
+  function finishGame(isWin, reason, quit = false) {
+    state.running = false;
+    state.paused = false;
+    moveDir = 0;
+    const totalScore = Math.max(0, photos.reduce((s, p) => s + p.total, 0) + state.bonus);
+    const finished = state.prog >= TOTAL_PROG;
+    if (totalScore > bestScore) {
+      bestScore = totalScore;
+      safeSet(KEY_BEST, bestScore);
+    }
+    const evCount = evidenceCount();
+    const hs = state.hotel;
+    const hotelLine = hs ? `<div>ホテル：入る${hs.inShot ? '○' : '×'} 出る${hs.outShot ? '○' : '×'}${hs.inShot && hs.outShot ? ` <span class="badge-ev">セット+${HOTEL_SET_BONUS}点</span>` : ''}</div>` +
+      (hs.wrong ? `<div>人違い：${hs.wrong}回（-${hs.wrong * WRONG_PENALTY}点）</div>` : '') : '';
+    const isPerfect = evCount >= 4;
+    const baseSale = photos.filter(p => !p.sold).reduce((s, p) => s + p.price, 0);
+    const mult = isPerfect ? 1.5 : 1.0;
+    const finalSale = Math.round(baseSale * mult);
+
+    document.getElementById('resultTitle').textContent = quit ? '途中終了' : isWin ? '依頼完了！' : '失敗…';
+    const body = document.getElementById('resultBody');
+    body.innerHTML = `
+      <div class="breakdown">
+        <div><b>${reason}</b></div>
+        <div>今回の合計スコア：<b>${totalScore}点</b></div>
+        <div>証拠写真：<b>${evCount}/4枚</b> ${isPerfect ? '<span class="badge-ev">パーフェクト1.5倍！</span>' : ''}</div>
+        ${state.bonus ? `<div>回避ボーナス：+${state.bonus}点</div>` : ''}
+        ${hotelLine}
+        <div>写真の買取額：<b>${fmtMoney(finalSale)}</b></div>
+      </div>
+      ${baseSale > 0 ? `<button class="primary-btn" id="sellAllBtn">まとめて売る（${fmtMoney(finalSale)}）</button>` : ''}
+      ${baseSale > 0 ? `<button class="secondary-btn" id="sellDoubleBtn">ADを見て2倍で売る（${fmtMoney(finalSale*2)}）</button>` : ''}
+      ${!isWin && !quit && !finished && !state.usedRevive ? `<button class="secondary-btn" id="reviveBtn">ADを見て警戒度0で続行</button>` : ''}
+      <button class="secondary-btn" id="retryBtn">もう一度遊ぶ</button>
+      <button class="secondary-btn" id="resultShop">探偵ショップ</button>
+      <button class="secondary-btn" id="exitBtn">終了して待機画面へ</button>
+    `;
+    const sellAll = document.getElementById('sellAllBtn');
+    if (sellAll) sellAll.onclick = () => {
+      photos.forEach(p => p.sold = true);
+      totalMoney += finalSale;
+      safeSet(KEY_MONEY, totalMoney);
+      addLog(`まとめて売却: ${fmtMoney(finalSale)}`);
+      showToast(`${fmtMoney(finalSale)}で売却しました！`);
+      sellAll.disabled = true;
+      const d = document.getElementById('sellDoubleBtn'); if (d) d.disabled = true;
+      updateHUD();
+    };
+    const sellDouble = document.getElementById('sellDoubleBtn');
+    if (sellDouble) sellDouble.onclick = () => {
+      photos.forEach(p => p.sold = true);
+      totalMoney += finalSale * 2;
+      safeSet(KEY_MONEY, totalMoney);
+      addLog(`AD2倍売却: ${fmtMoney(finalSale * 2)}`);
+      showToast(`${fmtMoney(finalSale * 2)}で売却しました！`);
+      sellDouble.disabled = true;
+      if (sellAll) sellAll.disabled = true;
+      updateHUD();
+    };
+    const revive = document.getElementById('reviveBtn');
+    if (revive) revive.onclick = () => {
+      state.usedRevive = true;
+      state.alert = 0;
+      state.stun = 0;
+      state.spotted = false;
+      state.heard = false;
+      state.turnState = 'idle';
+      state.turnTimer = nextTurnDelay();
+      state.lostTimer = 0;
+      state.dist = Math.max(RISK_LINE + 20, Math.min(SAFE_MAX - 20, state.dist));
+      state.running = true;
+      addLog('AD救済で続行');
+      closeAllModals();
+      updateHUD();
+      showToast('警戒度リセット！続行！');
+    };
+    document.getElementById('retryBtn').onclick = resetGame;
+    document.getElementById('resultShop').onclick = openShop;
+    document.getElementById('exitBtn').onclick = () => {
+      closeAllModals();
+      showStandby('ゲームを終了しました');
+    };
+    openModal('resultModal');
+    updateHUD();
+  }
+
+  // ===== Modals =====
+  let menuHold = false; // the game waits while any menu is open
+  function showStandby(text) {
+    state.running = false;
+    state.paused = false;
+    moveDir = 0;
+    document.getElementById('toast').classList.remove('show');
+    document.getElementById('loseVignette').classList.remove('active');
+    document.getElementById('standbyText').textContent = text;
+    document.getElementById('standby').classList.add('open');
+    updateHUD();
+  }
+  function openModal(id) {
+    if (isPlaying()) { holdGame(); menuHold = true; }
+    document.getElementById(id).classList.add('open');
+  }
+  function closeAllModals() {
+    menuHold = false;
+    Array.prototype.forEach.call(document.querySelectorAll('.modal-bg'), m => m.classList.remove('open'));
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), b => {
+    b.onclick = () => {
+      document.getElementById(b.dataset.close).classList.remove('open');
+      if (menuHold && !document.querySelector('.modal-bg.open')) { menuHold = false; resumeGame(); }
+    };
+  });
+
+  function openHelp() {
+    document.getElementById('helpBody').innerHTML = `
+      <ul class="help-list">
+        <li><b>目的</b>：ターゲットを尾行し、証拠写真を4つ中3つ集めよう。</li>
+        <li><b>移動</b>：「戻る」「進む」を長押し。近いほど高得点ですが、居座ると警戒度が上がります。</li>
+        <li><b>撮影</b>：「★今だ！★」の前後だけが証拠になります。</li>
+        <li><b>隠れる</b>：「！」が出たらアイテムで隠れよう。撮影のあとにも振り向きます。やり過ごすと自動で出ます。直前で隠れると+${DODGE_BONUS}点。</li>
+        <li><b>変装</b>：1プレイ1回。${DISGUISE_DUR}秒間見つかりません。</li>
+        <li><b>ホテル</b>：入る・出るの2枚で+${HOTEL_SET_BONUS}点。人違い1回で本物が急ぎ足に、2回で裏口へ逃げます。</li>
+        <li><b>報酬</b>：撮った写真を売ると${CURRENCY}が手に入り、ショップで道具を買えます。</li>
+      </ul>
+      <div class="breakdown">${ITEMS_DEF.map(d => `<div><b>${d.name}</b>：${d.desc}</div>`).join('')}</div>
+      <div class="breakdown"><b>キーボード</b><br>←→ 移動 ／ Space 撮影 ／ 1〜4 アイテム ／ ↓ おまかせで隠れる ／ ↑ 変装 ／ Esc 一時停止</div>` +
+      (document.getElementById('standby').classList.contains('open') ? '<button class="primary-btn" id="helpStart">スタート</button>' : '');
+    const hs = document.getElementById('helpStart');
+    if (hs) hs.onclick = () => document.getElementById('btnStart').click();
+    openModal('helpModal');
+  }
+  function openShop() {
+    const body = document.getElementById('shopBody');
+    body.innerHTML = `<div>手持ち：<b>${fmtMoney(totalMoney)}</b></div>` +
+      (state.running ? '<div style="color:#94a3b8;font-size:12px">買った道具は次のプレイから使えます。</div>' : '') +
+      SHOP.map(s => {
+        const n = lv(s.id), cost = s.costs[n];
+        return `<div class="shop-row"><div><b>${s.name}</b> Lv.${n}/${s.costs.length}<br><small>${s.desc}</small></div>
+          <button class="primary-btn" data-buy="${s.id}" ${cost === undefined || totalMoney < cost ? 'disabled' : ''}>${cost === undefined ? 'MAX' : fmtMoney(cost)}</button></div>`;
+      }).join('');
+    Array.prototype.forEach.call(body.querySelectorAll('[data-buy]'), b => {
+      b.onclick = () => {
+        const s = SHOP.find(x => x.id === b.dataset.buy);
+        const cost = s.costs[lv(s.id)];
+        if (cost === undefined || totalMoney < cost) return;
+        totalMoney -= cost;
+        owned[s.id] = lv(s.id) + 1;
+        safeSet(KEY_MONEY, totalMoney);
+        safeSet(KEY_SHOP, JSON.stringify(owned));
+        addLog(`購入: ${s.name} Lv.${owned[s.id]}`);
+        sfx.relief();
+        updateHUD();
+        openShop();
+      };
+    });
+    openModal('shopModal');
+  }
+  document.getElementById('openHelp').onclick = openHelp;
+  document.getElementById('standbyHelp').onclick = openHelp;
+  document.getElementById('openShop').onclick = openShop;
+  document.getElementById('standbyShop').onclick = openShop;
+
+  document.getElementById('btnMenu').onclick = () => openModal('menuModal');
+  document.getElementById('doRestart').onclick = resetGame;
+  const soundBtn = document.getElementById('toggleSound');
+  const syncSoundBtn = () => { soundBtn.textContent = soundOn ? '効果音：ON' : '効果音：OFF'; };
+  syncSoundBtn();
+  soundBtn.onclick = () => {
+    soundOn = !soundOn;
+    safeSet(KEY_SOUND, soundOn ? '1' : '0');
+    syncSoundBtn();
+    unlockAudio();
+  };
+
+  // Pause / Quit
+  const closeModal = id => document.getElementById(id).classList.remove('open');
+  function holdGame() {
+    state.paused = true;
+    moveDir = 0;
+    dragStartX = null;
+  }
+  function resumeGame() {
+    closeModal('pauseModal');
+    closeModal('quitModal');
+    state.paused = false;
+    lastT = nowMs();
+  }
+  let wasPausedBeforeQuit = false;
+  function askQuit() {
+    if (!state.running) return;
+    wasPausedBeforeQuit = state.paused;
+    holdGame();
+    closeModal('pauseModal');
+    openModal('quitModal');
+  }
+  document.getElementById('btnPause').onclick = () => {
+    if (!isPlaying()) return;
+    holdGame();
+    addLog('一時停止');
+    openModal('pauseModal');
+  };
+  document.getElementById('btnResume').onclick = () => {
+    addLog('再開');
+    resumeGame();
+  };
+  document.getElementById('pauseRestart').onclick = resetGame;
+  document.getElementById('pauseQuit').onclick = askQuit;
+  document.getElementById('btnQuit').onclick = askQuit;
+  document.getElementById('quitNo').onclick = () => {
+    if (wasPausedBeforeQuit) {
+      closeModal('quitModal');
+      openModal('pauseModal');
+    } else {
+      resumeGame();
+    }
+  };
+  document.getElementById('quitYes').onclick = () => {
+    closeModal('quitModal');
+    addLog('途中終了');
+    finishGame(false, 'ゲームを途中で終了しました', true);
+  };
+  document.getElementById('btnStart').onclick = () => {
+    safeSet(KEY_TUTORIAL, '1');
+    resetGame();
+  };
+
+  // Album
+  document.getElementById('openAlbum').onclick = () => {
+    const body = document.getElementById('albumBody');
+    if (photos.length === 0) {
+      body.innerHTML = '<div style="color:#94a3b8">まだ写真がありません。</div>';
+    } else {
+      body.innerHTML = '<div class="photo-grid" id="photoGrid"></div>';
+      const grid = document.getElementById('photoGrid');
+      photos.slice().reverse().forEach(p => {
+        const card = document.createElement('div');
+        card.className = 'photo-card';
+        card.innerHTML = `
+          <img src="${p.img}">
+          <div class="photo-meta">
+            <div><b>${p.total}点</b> / ${fmtMoney(p.price)} ${p.isEvidence ? '<span class="badge-ev">証拠</span>' : ''} ${p.sold ? '<span class="badge-sold">売却済</span>' : ''}</div>
+            <div style="color:#94a3b8">${p.sceneLabel}</div>
+          </div>
+        `;
+        card.onclick = () => showPhotoDetail(p);
+        grid.appendChild(card);
+      });
+    }
+    openModal('albumModal');
+  };
+
+  function showPhotoDetail(p) {
+    document.getElementById('photoDetailTitle').textContent = `${p.sceneLabel} (${p.total}点)`;
+    const body = document.getElementById('photoDetailBody');
+    body.innerHTML = `
+      <img src="${p.img}" style="width:100%;border-radius:10px;border:1px solid var(--border)">
+      <div class="breakdown">
+        <div><b>${p.caption}</b></div>
+        ${p.wrong ? `<div>人違いの減点: -${WRONG_PENALTY}点</div>` : `<div>タイミング: ${p.timingScore}点 / 顔: ${p.faceScore}点 / 距離: ${p.distScore}点</div>
+        <div>変装ボーナス: ${p.disguiseBonus}点 / スリルボーナス: ${p.thrillBonus}点</div>`}
+        ${p.coverRate < 1 ? `<div>新聞越しの撮影: ×${p.coverRate}</div>` : ''}
+        ${p.hotel ? `<div>ホテル写真（1枚分×${HOTEL_RATE}）: ${p.total - p.setBonus}点${p.setBonus ? ` / 出入りセットボーナス: +${p.setBonus}点` : ''}</div>` : ''}
+        <div>合計: <b>${p.total}点</b>（値段: <b>${fmtMoney(p.price)}</b>）${p.sold ? ' <span class="badge-sold">売却済</span>' : ''}</div>
+      </div>
+      ${!p.sold && p.price > 0 ? `<button class="primary-btn" id="sellOneBtn">この写真を売る（${fmtMoney(p.price)}）</button>` : ''}
+      <button class="secondary-btn" id="makeCardBtn">SNS用カードを作成・保存</button>
+    `;
+    const sb = document.getElementById('sellOneBtn');
+    if (sb) sb.onclick = () => {
+      p.sold = true;
+      totalMoney += p.price;
+      safeSet(KEY_MONEY, totalMoney);
+      addLog(`個別売却: ${fmtMoney(p.price)}`);
+      showToast(`${fmtMoney(p.price)}で売却！`);
+      showPhotoDetail(p);
+      updateHUD();
+    };
+    document.getElementById('makeCardBtn').onclick = () => downloadSnsCard(p);
+    openModal('photoModal');
+  }
+
+  function downloadSnsCard(p) {
+    const c = document.createElement('canvas');
+    c.width = 600; c.height = 600;
+    const x = c.getContext('2d');
+    x.fillStyle = '#0e1320';
+    x.fillRect(0, 0, 600, 600);
+    const img = new Image();
+    img.onload = () => {
+      x.drawImage(img, 125, 85, 350, 350);
+      x.strokeStyle = p.isPeak ? '#f59e0b' : '#475569';
+      x.lineWidth = 6;
+      x.strokeRect(125, 85, 350, 350);
+
+      x.fillStyle = '#f59e0b';
+      x.font = 'bold 34px sans-serif';
+      x.textAlign = 'center';
+      x.fillText(p.disguiseBonus > 0 ? '決定的瞬間を撮った！' : '激写！尾行探偵', 300, 56);
+
+      x.fillStyle = '#eef2ff';
+      x.font = 'bold 26px sans-serif';
+      x.fillText(`${p.total}点  /  ${fmtMoney(p.price)}`, 300, 476);
+
+      x.fillStyle = '#fde68a';
+      x.font = 'bold 20px sans-serif';
+      x.fillText(p.caption, 300, 514, 540);
+
+      x.fillStyle = '#94a3b8';
+      x.font = '18px sans-serif';
+      x.fillText('#探偵尾行 #激写尾行探偵', 300, 558);
+
+      const url = c.toDataURL('image/png');
+      addLog('SNS用カード作成');
+      const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      if (isIOS) {
+        // iOS often ignores data-URL downloads, so show the card for long-press saving.
+        let box = document.getElementById('snsPreview');
+        if (!box) {
+          box = document.createElement('div');
+          box.id = 'snsPreview';
+          box.className = 'sns-preview';
+          document.getElementById('photoDetailBody').appendChild(box);
+        }
+        box.innerHTML = `<img src="${url}" alt="SNS用カード"><div>画像を長押しして保存できます（<a href="${url}" download="gekisha-${Date.now()}.png" style="color:#38bdf8">ダウンロード</a>）</div>`;
+        if (box.scrollIntoView) box.scrollIntoView({ block: 'nearest' });
+        showToast('SNS用カードを作成しました！');
+        return;
+      }
+      const a = document.createElement('a');
+      a.download = `gekisha-${Date.now()}.png`;
+      a.href = url;
+      a.click();
+      showToast('SNS用カードを保存しました！');
+    };
+    img.src = p.img;
+  }
+
+  // Ranking
+  document.getElementById('openRank').onclick = () => {
+    const list = RIVALS.map(r => ({ ...r, me: false }));
+    list.push({ name: 'あなた', score: bestScore, money: totalMoney, me: true });
+    list.sort((a, b) => b.score - a.score || b.money - a.money);
+    const body = document.getElementById('rankBody');
+    body.innerHTML = list.map((r, i) => `
+      <div class="rank-row ${r.me ? 'me' : ''}">
+        <div><b>${i + 1}位</b> ${r.name}</div>
+        <div><b>${r.score}点</b> / ${fmtMoney(r.money)}</div>
+      </div>
+    `).join('');
+    openModal('rankModal');
+  };
+
+  // Log
+  document.getElementById('openLog').onclick = () => {
+    document.getElementById('logText').value = logs.join('\n');
+    openModal('logModal');
+  };
+  document.getElementById('copyLog').onclick = () => {
+    const ta = document.getElementById('logText');
+    ta.select();
+    document.execCommand('copy');
+    showToast('ログをコピーしました！');
+  };
+
+  // Start
+  resetGame();
+  showStandby('尾行して決定的瞬間を激写せよ！');
+  if (safeGet(KEY_TUTORIAL, '') !== '1') openHelp();
+  resizeCanvas();
+  draw();
+  gameStarted = true;
+  lastT = nowMs();
+  nextFrame();
+  // Some embedded previews never fire requestAnimationFrame.
+  setTimeout(function watchdog() {
+    if (gotFrame || loopStopped || useTimerLoop) return;
+    if (document.hidden) { setTimeout(watchdog, 1000); return; }
+    useTimerLoop = true;
+    requestAnimationFrame(() => { useTimerLoop = false; });
+    nextFrame();
+  }, 1000);
+  [100, 500, 1500].forEach(ms => setTimeout(safeResize, ms));
+  window.__gameBooted = true;
+  } catch (err) {
+    showGameError(err, '初期化');
+  }
+})();
+</script>
+</body>
+</html>
