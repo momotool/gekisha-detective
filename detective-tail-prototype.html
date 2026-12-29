@@ -441,8 +441,12 @@
   .result-photos .photo-card:active { transform: scale(0.96); }
   .result-photos .photo-card img { filter: contrast(1.08) saturate(1.1); }
   .result-photos .photo-card span { padding: 4px 0 6px; font-size: 13px; font-weight: 900; }
-  .result-photos .photo-card.ev::after { content: '証拠'; position: absolute; top: -6px; right: -5px; background: #dc2626; color: #fff; font-size: 10px; font-weight: 900; padding: 1px 5px; border-radius: 3px; transform: rotate(8deg); }
+  .result-photos .photo-card.ev::after { content: attr(data-tag); position: absolute; top: -6px; right: -5px; background: #dc2626; color: #fff; font-size: 10px; font-weight: 900; padding: 1px 5px; border-radius: 3px; transform: rotate(8deg); }
   .result-photos .photo-card:not(.ev) img { filter: grayscale(0.6); }
+  .result-photos .photo-card.hotel::after { background: #be185d; }
+  .hotel-set { grid-column: span 2; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-content: start; border: 1px dashed #f472b6; background: rgba(190,24,93,0.15); border-radius: 10px; padding: 6px 8px 10px; }
+  .hotel-set.one { grid-column: span 1; grid-template-columns: minmax(0, 1fr); padding: 6px 5px 10px; }
+  .hotel-set > div { grid-column: 1 / -1; text-align: center; color: #fbcfe8; font-size: 11px; font-weight: 800; }
   @media (max-height: 560px) {
     .js-ready .hud { padding: 3px 8px 4px; }
     .stat.big { flex-direction: row; justify-content: center; align-items: baseline; gap: 4px; }
@@ -464,6 +468,20 @@
   #app.on-title .hud { position: absolute; top: 0; right: 0; background: none; border: none; }
   #app.on-title .standby { padding-top: 52px; }
   #app.on-title #heroArt { max-width: 400px; }
+
+  /* Stage select */
+  #stageModal { z-index: 55; }
+  .stage-card { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; color: var(--text); background: #0f172a; border: 1px solid var(--border); border-radius: 12px; padding: 8px; cursor: pointer; font-size: 12px; line-height: 1.4; }
+  .stage-card.next { border: 2px solid #fbbf24; background: #2a2112; }
+  .stage-card canvas { width: 76px; height: 76px; flex-shrink: 0; border-radius: 8px; }
+  .stage-card > div { flex: 1; min-width: 0; }
+  .stage-card b.t { display: block; font-size: 15px; }
+  .stage-card .stars { color: #fbbf24; letter-spacing: 1px; }
+  .stage-card .meta { color: var(--muted); font-size: 11px; }
+  .stage-card.locked { opacity: 0.55; cursor: default; }
+  .stage-card.locked canvas { filter: grayscale(1) brightness(0.6); }
+  .unlock-box { background: rgba(245,158,11,0.14); border: 1px solid #fbbf24; color: #fde68a; border-radius: 10px; padding: 10px; text-align: center; font-weight: 800; line-height: 1.5; }
+  .unlock-box small { display: block; color: #e2e8f0; font-weight: 600; }
 
   /* Fatal error overlay */
   #errorOverlay {
@@ -537,7 +555,7 @@
       <div class="stats">
         <span class="stat big">距離<b id="hudDist">140</b></span>
         <span class="stat big">証拠<b id="hudEv">0/4</b></span>
-        <span class="stat big">進行<b id="hudProg">0%</b></span>
+        <span class="stat big"><span id="hudStage">進行</span><b id="hudProg">0%</b></span>
       </div>
       <div class="hud-btns">
         <button class="menu-btn" id="btnPause" aria-label="一時停止" title="一時停止">Ⅱ</button>
@@ -611,7 +629,7 @@
   <!-- Pause Modal -->
   <div class="modal-bg" id="pauseModal">
     <div class="modal">
-      <div class="modal-head"><span>一時停止中</span></div>
+      <div class="modal-head"><span id="pauseTitle">一時停止中</span></div>
       <div class="modal-body">
         <button class="primary-btn" id="btnResume">再開する</button>
         <button class="secondary-btn" id="pauseRestart">最初から</button>
@@ -661,6 +679,17 @@
         <button class="modal-close" data-close="helpModal">閉じる</button>
       </div>
       <div class="modal-body" id="helpBody"></div>
+    </div>
+  </div>
+
+  <!-- Stage Select Modal -->
+  <div class="modal-bg" id="stageModal">
+    <div class="modal">
+      <div class="modal-head">
+        <span>ステージ選択</span>
+        <button class="modal-close" data-close="stageModal">閉じる</button>
+      </div>
+      <div class="modal-body" id="stageBody"></div>
     </div>
   </div>
 
@@ -814,6 +843,69 @@
     { name: '気まぐれ', desc: '急に立ち止まりがち', turn: 1, away: 0.2, pace: 1.3 }
   ];
 
+  // ===== Stages =====
+  // Stage 1 keeps the original tuning; each later stage tightens the numbers and adds a twist.
+  const STAGE_BASE = {
+    turn: 1,      // how often the target turns
+    warn: 1,      // warning time before a turn
+    heard: 1,     // warning time after a shutter sound
+    look: LOOK_TIME,
+    feint: 0.15,
+    again: 0,     // chance of a second look right after the first
+    peak: 1.3,    // length of the best shooting moment
+    jitter: 0,    // random shift of that moment
+    dmg: 1,
+    calm: 1,      // natural alert recovery
+    pace: 1,
+    lost: LOST_LIMIT,
+    crowd: 1,     // gap between passersby
+    ambush: 0,    // chance a passerby crosses during a scene
+    regen: 1,
+    ramp: 0,      // extra pressure toward the end of the run
+    decoys: [1, 2],
+    sly: false,   // decoys resemble the real couple more closely
+    rate: 1,      // payout multiplier
+    first: 300,   // one-time bonus for the first clear
+    clock: 22 * 60 + 10,
+    theme: 'city',
+    hotel: ['#3b1d4a', '#be185d', '#f472b6', '#fbcfe8'],
+    target: null, partner: null
+  };
+  const STAGES = [
+    { name: '夜の街角', desc: '基本の尾行。まずはここから' },
+    { name: '夕暮れの商店街', desc: '人通りが多く、撮影を邪魔されやすい', theme: 'market',
+      turn: 1.08, warn: 0.95, heard: 0.95, peak: 1.2, dmg: 1.1, calm: 0.92, crowd: 0.45, ambush: 0.45, ramp: 0.1,
+      rate: 1.2, first: 800, clock: 17 * 60 + 40, hotel: ['#5b3426', '#c2410c', '#fb923c', '#ffedd5'],
+      target: { coat: '#0d9488', dark: '#0f766e', pants: '#44403c', tie: '#f87171' }, partner: { coat: '#eab308', dark: '#a16207' } },
+    { name: '雨のオフィス街', desc: '早歩きが多く、すぐ見失う。撮影のタイミングもずれる', theme: 'rain',
+      turn: 1.15, warn: 0.9, heard: 0.9, peak: 1.1, jitter: 0.4, feint: 0.2, dmg: 1.2, calm: 0.85, pace: 1.5, lost: 3.5,
+      crowd: 0.8, ambush: 0.35, regen: 1.1, ramp: 0.15, decoys: [1, 3],
+      rate: 1.4, first: 1200, clock: 20 * 60 + 30, hotel: ['#1e3a4c', '#0e7490', '#22d3ee', '#cffafe'],
+      target: { coat: '#64748b', dark: '#334155', pants: '#1e293b', tie: '#dc2626' }, partner: { coat: '#38bdf8', dark: '#0369a1' } },
+    { name: 'ネオン街', desc: 'よく振り向く。一度やり過ごしても、また振り向くことがある', theme: 'neon',
+      turn: 1.3, warn: 0.85, heard: 0.85, look: 1.0, feint: 0.25, again: 0.4, peak: 1.0, jitter: 0.4, dmg: 1.3, calm: 0.8,
+      pace: 1.3, lost: 3.5, crowd: 0.7, ambush: 0.4, regen: 1.15, ramp: 0.2, decoys: [1, 3], sly: true,
+      rate: 1.7, first: 1800, clock: 23 * 60 + 20, hotel: ['#2e1065', '#7e22ce', '#c084fc', '#f3e8ff'],
+      target: { coat: '#dc2626', dark: '#991b1b', pants: '#1f2937', tie: '#f8fafc' }, partner: { coat: '#06b6d4', dark: '#0e7490' } },
+    { name: '深夜の港', desc: 'すべてが手強い最難関。撮影チャンスが短い', theme: 'port',
+      turn: 1.4, warn: 0.8, heard: 0.8, look: 1.1, feint: 0.25, again: 0.45, peak: 0.9, jitter: 0.5, dmg: 1.45, calm: 0.7,
+      pace: 1.6, lost: 3, crowd: 0.8, ambush: 0.5, regen: 1.25, ramp: 0.25, decoys: [1, 4], sly: true,
+      rate: 2, first: 3000, clock: 25 * 60 + 30, hotel: ['#1f2937', '#a16207', '#facc15', '#fef9c3'],
+      target: { coat: '#f1f5f9', dark: '#94a3b8', pants: '#cbd5e1', tie: '#7f1d1d' }, partner: { coat: '#6366f1', dark: '#4338ca' } }
+  ].map(d => ({ ...STAGE_BASE, ...d }));
+
+  const KEY_STAGE = 'gekisha_stages_v1';
+  let progress = { cleared: [], best: [] };
+  try {
+    const saved = JSON.parse(safeGet(KEY_STAGE, '{}')) || {};
+    if (Array.isArray(saved.cleared)) progress.cleared = saved.cleared;
+    if (Array.isArray(saved.best)) progress.best = saved.best;
+  } catch (e) {}
+  const isUnlocked = i => i === 0 || (i < STAGES.length && !!progress.cleared[i - 1]);
+  const latestStage = () => { let i = 0; while (isUnlocked(i + 1)) i++; return i; };
+  let curStage = 0;
+  const S = () => state.stage || STAGES[0];
+
   const BURST_SHOTS = [1, 3, 5];
   const BURST_GAP = 0.2;
   const SHOP = [
@@ -883,12 +975,18 @@
     return list.map(s => ({ ...s, state: 'wait', timer: 0, peakStart: 0, peakEnd: 0 }));
   }
 
-  function resetGame(practice) {
+  function resetGame(practice, idx) {
     const tut = practice === true;
+    if (typeof idx === 'number' && isUnlocked(idx)) curStage = idx;
+    const stageIdx = tut ? 0 : curStage;
+    const stage = STAGES[stageIdx];
     const persona = tut ? PERSONAS[0] : PERSONAS[Math.floor(Math.random() * PERSONAS.length)];
     const g = {};
     if (!tut) SHOP.forEach(s => { g[s.id] = lv(s.id); });
     state = {
+      stageIdx,
+      stage,
+      again: false,
       persona,
       gear: g,
       tut: tut ? { step: 0, t: 0 } : null,
@@ -908,7 +1006,7 @@
       disguiseTimer: 0,
       usedRevive: false,
       hidingItem: null, // item id
-      items: ITEMS_DEF.map(d => ({ ...d, regen: d.regen * (1 - 0.15 * (g.kit || 0)), remain: d.max, regenProg: 0, cooling: false })),
+      items: ITEMS_DEF.map(d => ({ ...d, regen: d.regen * stage.regen * (1 - 0.15 * (g.kit || 0)), remain: d.max, regenProg: 0, cooling: false })),
       // turn back
       turnState: 'idle', // idle | warn | look
       turnTimer: 4,
@@ -946,7 +1044,8 @@
     logs = [];
     lastLogSec = -1;
     moveDir = 0;
-    addLog(`ゲーム開始（ターゲット：${persona.name}）`);
+    addLog(`ゲーム開始（${tut ? '練習' : `ステージ${stageIdx + 1} ${stage.name}`}／ターゲット：${persona.name}）`);
+    document.getElementById('hudStage').textContent = tut ? '練習' : `ステージ${stageIdx + 1}`;
     renderItems();
     dragStartX = null;
     document.getElementById('standby').classList.remove('open');
@@ -1263,10 +1362,13 @@
     return Math.round(lerp(5, 50, closeness())) + 5 * gear('lens');
   }
   const nextTurnDelay = () => 6.5 + Math.random() * 4;
+  // Later stages tighten a little more as the run goes on.
+  const rampK = () => S().ramp * Math.min(1, state.prog / TOTAL_PROG);
+  const peakLen = base => base * S().peak / STAGE_BASE.peak;
   const faceBlocked = () => {
     if (!state.passActive || !state.passer) return false;
-    const cs = charScale(), fx = stageLayout().targetX + 4;
-    return state.passer.looks.some((L, i) => Math.abs(state.passX - i * 22 * cs - fx) < 16 * cs);
+    const cs = charScale(), fx = stageLayout().targetX + 5 * cs;
+    return state.passer.looks.some((L, i) => Math.abs(state.passX - i * 22 * cs - fx) < 20 * cs);
   };
   function startWarn(dur, feint, heard) {
     state.turnState = 'warn';
@@ -1280,7 +1382,7 @@
     sfx.warn();
   }
   function getSpotted(ratio, msg) {
-    const dmg = Math.round(lerp(15, 30, closeness()) * ratio);
+    const dmg = Math.round(lerp(15, 30, closeness()) * ratio * S().dmg);
     state.spotted = true;
     state.alert += dmg;
     state.stun = STUN_TIME;
@@ -1312,12 +1414,12 @@
   const COATS = [['#e5e7eb', '#9ca3af'], ['#16a34a', '#166534'], ['#475569', '#1e293b'], ['#7c3aed', '#5b21b6'], ['#a16207', '#713f12']];
   function makeCouple(real, bag, glasses, redHair, sameClothes) {
     const c1 = pick(COATS), c2 = pick(COATS);
-    const a = sameClothes ? { ...LOOKS.target } : {
-      ...LOOKS.target, coat: c1[0], dark: c1[1], pants: '#334155', suit: false, long: true,
+    const a = sameClothes ? { ...targetLook() } : {
+      ...targetLook(), coat: c1[0], dark: c1[1], pants: '#334155', suit: false, long: true,
       hat: Math.random() < 0.6 ? 'cap' : '', hatCol: pick(['#1f2937', '#7f1d1d', '#f8fafc'])
     };
     a.glasses = glasses;
-    const b = sameClothes ? { ...LOOKS.partner } : { ...LOOKS.partner, coat: c2[0], dark: c2[1] };
+    const b = sameClothes ? { ...partnerLook() } : { ...partnerLook(), coat: c2[0], dark: c2[1] };
     if (!redHair) {
       b.hair = pick(['#111827', '#facc15', '#e5e7eb']);
       b.longHair = Math.random() < 0.6;
@@ -1335,9 +1437,20 @@
       const j = Math.floor(Math.random() * (i + 1));
       [decoys[i], decoys[j]] = [decoys[j], decoys[i]];
     }
-    const realAt = 1 + Math.floor(Math.random() * 2);
+    const [lo, hi] = S().decoys;
+    const realAt = lo + Math.floor(Math.random() * (hi - lo + 1));
     const list = decoys.slice(0, realAt);
-    list.push(makeCouple(true, true, true, true, Math.random() < 0.25));
+    if (S().sly) {
+      // Harder stages: the first decoys differ from the real couple in just one detail.
+      const sly = [makeCouple(false, true, false, true, false), makeCouple(false, true, true, false, false), makeCouple(false, false, true, true, false)];
+      for (let i = sly.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [sly[i], sly[j]] = [sly[j], sly[i]];
+      }
+      sly.push(makeCouple(false, false, true, false, true));
+      sly.forEach((c, i) => { if (i < list.length) list[i] = c; });
+    }
+    list.push(makeCouple(true, true, true, true, !S().sly && Math.random() < 0.25));
     return list;
   }
   function startHotel(sc) {
@@ -1346,7 +1459,8 @@
     state.pace = 0;
     state.passActive = false;
     sc.state = 'hotel';
-    startWarn(1.2, false, false);
+    state.again = false;
+    startWarn(1.2 * S().warn, false, false);
     addLog('ホテル到着：ターゲットが周囲を確認');
     showToast('ホテルに着いた！入るところと出るところを狙おう', 2600);
   }
@@ -1368,7 +1482,8 @@
     if (h.phase === 'glance' && state.turnState === 'idle') {
       setHotelPhase('enter');
       state.photoCool = 0;
-      openHotelScene('hotelIn', '2人でホテルへ！', 1.0, 2.5, 3.5);
+      const end = 1.0 + peakLen(1.5);
+      openHotelScene('hotelIn', '2人でホテルへ！', 1.0, end, end + 1.0);
       addLog('決定的場面開始: 2人でホテルへ！');
     } else if (h.phase === 'enter' && !state.activeScene) {
       if (expired) addLog('ホテルに入るところを撮り逃した');
@@ -1389,7 +1504,8 @@
         setHotelPhase('exit');
         // A mistake puts the real couple on guard, so they hurry past.
         const wary = h.couple.real && h.wrong > 0;
-        openHotelScene('hotelOut', '誰か出てきた…', 0.5, wary ? 1.6 : 2.4, wary ? 2.0 : 2.9);
+        const end = 0.5 + (wary ? 1.1 : Math.max(1.4, peakLen(1.9)));
+        openHotelScene('hotelOut', '誰か出てきた…', 0.5, end, end + (wary ? 0.4 : 0.5));
         addLog(`カップル${h.idx + 1}組目が出てきた`);
       }
     } else if (h.phase === 'exit' && !state.activeScene) {
@@ -1444,9 +1560,9 @@
   function burstFrame() {
     const b = state.burst, sc = b.sc;
     const t = sc.timer;
-    const hidden = state.disguiseTimer <= 0 && faceBlocked();
+    const hidden = faceBlocked();
     const timing = timingAt(sc, t);
-    const score = timing < NEAR_SCORE ? 0 : timing + (hidden ? 0 : 35) + distanceScore();
+    const score = timing < NEAR_SCORE ? 0 : (hidden ? 0 : 1000) + timing + distanceScore();
     b.count++;
     b.next = BURST_GAP;
     shutterFx('0.4');
@@ -1543,8 +1659,8 @@
       timingScore = timingAt(sc, t);
       isPeak = timingScore === 60;
 
-      // Face check (passerby occlusion unless disguised)
-      if (frame ? !frame.hidden : (state.disguiseTimer > 0 || !faceBlocked())) {
+      // Face check: a passerby blocks the shot even in disguise.
+      if (frame ? !frame.hidden : !faceBlocked()) {
         faceScore = 35;
       } else {
         faceHidden = true;
@@ -1555,10 +1671,10 @@
       distScore = distanceScore();
 
       // Disguise bonus
-      if (state.disguiseTimer > 0 && isPeak) disguiseBonus = 30;
+      if (state.disguiseTimer > 0 && isPeak && !faceHidden) disguiseBonus = 30;
 
       // Thrill bonus
-      if (state.alert >= THRILL_ALERT && timingScore >= NEAR_SCORE) thrillBonus = 20;
+      if (state.alert >= THRILL_ALERT && timingScore >= NEAR_SCORE && !faceHidden) thrillBonus = 20;
 
       if (timingScore < NEAR_SCORE) {
         // A mistimed shot is worthless; if it was early, the chance is still open.
@@ -1577,12 +1693,13 @@
       else if (isPeak) caption = 'ナイスタイミング！決定的な瞬間！';
       else caption = t < sc.peakStart ? 'もう少し引きつけたかった…' : 'ちょっと出遅れた…';
     } else {
-      caption = 'ただの夜道。シャッター音だけ響いた…';
+      caption = S().theme === 'market' ? 'ただの通り。シャッター音だけ響いた…' : 'ただの夜道。シャッター音だけ響いた…';
       if (state.disguiseTimer <= 0) {
         state.alert = Math.min(100, state.alert + Math.round(lerp(8, 18, closeness())));
       }
     }
 
+    if (faceHidden) { timingScore = 10; distScore = 0; } // a blocked shot is nearly worthless
     const raw = timingScore + faceScore + distScore + disguiseBonus + thrillBonus;
     const isEvidence = timingScore >= NEAR_SCORE && !faceHidden;
     const coverRate = fromCover && isScene ? 0.7 : 1;
@@ -1605,7 +1722,7 @@
       else if (entering) caption = 'ホテルに入る瞬間を押さえた！';
       else caption = '出てきた！本物を見極めた！';
     }
-    const price = Math.max(0, total) * G_PER_POINT;
+    const price = Math.round(Math.max(0, total) * G_PER_POINT * S().rate);
 
     const dataUrl = frame ? frame.img : snapPhoto();
     const burstCount = frame ? frame.count : 0;
@@ -1617,7 +1734,8 @@
       total, price, isEvidence, isPeak, isScene,
       disguiseBonus, thrillBonus, faceHidden,
       timingScore, faceScore, distScore,
-      hotel: isHotel && !wrong, wrong, setBonus, hotelRate, raw, coverRate, burstCount,
+      hotel: isHotel && !wrong, wrong, setBonus, hotelRate, raw,
+      hotelTag: isHotel && !wrong ? (state.activeScene.type === 'hotelIn' ? 'ホテル 入' : 'ホテル 出') : '', coverRate, burstCount,
       caption,
       sceneLabel: wrong ? '人違いのカップル' : isHotel ? (state.activeScene.type === 'hotelIn' ? 'ホテルに入る2人' : 'ホテルを出る2人') : isScene ? state.activeScene.label : 'ただの街並み',
       sold: !!state.tut
@@ -1633,7 +1751,7 @@
       return;
     }
     addLog(`撮影: ${total}点 (T:${timingScore} F:${faceScore} D:${distScore} 変:${disguiseBonus} ス:${thrillBonus}${setBonus ? ' セット:' + setBonus : ''}) ${caption}`);
-    showToast(setBonus ? `【セットボーナス+${setBonus}】${total}点！ ${caption}` : `${isEvidence ? '【証拠】' : '【撮影】'}${burstCount > 1 ? `${burstCount}連写のベスト ` : ''}${total}点！ ${caption}`, 2400);
+    showToast(setBonus ? `【セットボーナス+${setBonus}】${total}点！ ${caption}` : `${isEvidence ? (photo.hotelTag ? `【${photo.hotelTag}】` : '【証拠】') : '【撮影】'}${burstCount > 1 ? `${burstCount}連写のベスト ` : ''}${total}点！ ${caption}`, 2400);
 
     if (retry) { updateHUD(); return; }
 
@@ -1649,7 +1767,8 @@
       state.heard = false;
       state.turnTimer = nextTurnDelay();
     } else if (state.disguiseTimer <= 0) {
-      const dur = lerp(1.5, 0.95, closeness()) + 0.15 * gear('silent');
+      const dur = lerp(1.5, 0.95, closeness()) * S().heard + 0.15 * gear('silent');
+      state.again = false;
       if (state.turnState === 'warn') {
         state.feint = false;
         state.heard = true;
@@ -1708,6 +1827,7 @@
       document.getElementById('resultBody').innerHTML = `
         <div class="breakdown">
           <div>本番では<b>証拠写真を4つ中3つ</b>集めればクリアです。</div>
+          <div>・ステージは全${STAGES.length}つ。クリアするたびに難しい依頼が届きます。</div>
           <div>・警戒度が100になると失敗。離れすぎても見失います。</div>
           <div>・<b>変装</b>すると${DISGUISE_DUR}秒間見つかりません。</div>
           <div>・最後はホテルに入る・出る2人を狙おう。人違いに注意！</div>
@@ -1716,7 +1836,7 @@
         <button class="primary-btn" id="tutGo">本番をはじめる</button>
         <button class="secondary-btn" id="tutAgain">もう一度練習する</button>
         <button class="secondary-btn" id="tutExit">タイトルへ戻る</button>`;
-      document.getElementById('tutGo').onclick = () => resetGame();
+      document.getElementById('tutGo').onclick = () => resetGame(false, latestStage());
       document.getElementById('tutAgain').onclick = () => resetGame(true);
       document.getElementById('tutExit').onclick = () => { closeAllModals(); showStandby('尾行して決定的瞬間を激写せよ！'); };
       sfx.coin();
@@ -1756,6 +1876,23 @@
       if (photos.length) next();
       else state.activeScene.timer = Math.min(state.activeScene.timer, 3);
     }
+  }
+
+  // Send a passerby across one edge of the best moment, leaving the rest open.
+  function ambushPass(sc) {
+    if (state.passActive && state.passX > -10 && state.passX < W) return;
+    const cs = charScale();
+    const fx = stageLayout().targetX + 5 * cs;
+    // Walk in from off screen on the right, waiting there until it is time.
+    const gap = W + 25 * cs - fx;
+    const edge = Math.random() < 0.5 ? sc.peakStart : sc.peakEnd;
+    const speed = Math.max(80, 70 * cs, gap / edge);
+    const half = 20 * cs / speed;
+    const mid = edge === sc.peakStart ? edge - half * 0.3 : edge + half * 0.3;
+    const x = Math.max(fx + gap, fx + mid * speed);
+    state.passer = { ...pick([PASSERS[0], PASSERS[1], PASSERS[2]]), speed, dir: -1 };
+    state.passX = x;
+    state.passActive = true;
   }
 
   // ===== Main Loop =====
@@ -1831,11 +1968,11 @@
       if (state.paceTimer <= 0) {
         if (state.pace !== 0) {
           state.pace = 0;
-          state.paceTimer = 3 + Math.random() * 3;
+          state.paceTimer = (3 + Math.random() * 3) / S().pace;
         } else {
           const mid = 140;
           const away = Math.abs(state.dist - mid) > 45 ? state.dist < mid : Math.random() < state.persona.away;
-          state.pace = (away ? 16 : -14) * state.persona.pace;
+          state.pace = (away ? 16 : -14) * state.persona.pace * S().pace;
           state.paceTimer = 3;
           addLog(away ? 'ターゲットが早歩き' : 'ターゲットが減速');
         }
@@ -1893,7 +2030,7 @@
     // Lost timer
     if (isTooFar) {
       state.lostTimer += dt;
-      if (state.lostTimer >= LOST_LIMIT) {
+      if (state.lostTimer >= S().lost) {
         return finishGame(false, '対象を見失った…');
       }
     } else {
@@ -1907,20 +2044,20 @@
       else if (state.hidingItem) state.alert -= dt * currentItem().calm;
       else if (state.dist < RISK_LINE) {
         // Lingering close by steadily arouses suspicion.
-        if (!targetInside) state.alert += dt * lerp(2, 6, (RISK_LINE - Math.max(SAFE_MIN, state.dist)) / (RISK_LINE - SAFE_MIN));
+        if (!targetInside) state.alert += dt * S().dmg * lerp(2, 6, (RISK_LINE - Math.max(SAFE_MIN, state.dist)) / (RISK_LINE - SAFE_MIN));
       }
-      else if (!isTooFar) state.alert -= dt * lerp(4, 8, Math.min(1, (state.dist - RISK_LINE) / (SAFE_MAX - RISK_LINE)));
+      else if (!isTooFar) state.alert -= dt * S().calm * lerp(4, 8, Math.min(1, (state.dist - RISK_LINE) / (SAFE_MAX - RISK_LINE)));
     }
 
     // Turn back
     const exposed = !state.hidingItem && state.disguiseTimer <= 0;
     if (state.turnState === 'idle') {
-      if (!state.activeScene) state.turnTimer -= dt * state.persona.turn * (state.dist < RISK_LINE ? 1.5 : 1);
+      if (!state.activeScene) state.turnTimer -= state.again ? dt : dt * state.persona.turn * S().turn * (1 + rampK()) * (state.dist < RISK_LINE ? 1.5 : 1);
     } else state.turnTimer -= dt;
     if (state.turnState === 'idle' && state.turnTimer <= 0 && !state.activeScene && !state.hotel) {
-      const dur = 1.4 - 0.3 * closeness() - 0.1 * Math.min(1, state.prog / TOTAL_PROG);
-      startWarn(dur, !state.feint && state.time > 8 && Math.random() < 0.15, false);
-      addLog('振り向き予兆「！」');
+      const dur = Math.max(0.75, (1.4 - 0.3 * closeness() - 0.1 * Math.min(1, state.prog / TOTAL_PROG)) * S().warn);
+      startWarn(dur, !state.again && !state.feint && state.time > 8 && Math.random() < S().feint, false);
+      addLog(state.again ? '二度見の予兆「！」' : '振り向き予兆「！」');
     } else if (state.turnState === 'warn' && state.turnTimer <= 0) {
       if (state.feint) {
         state.turnState = 'idle';
@@ -1930,7 +2067,7 @@
         showToast('…振り向かなかった。フェイントだ！', 1300);
       } else {
         state.turnState = 'look';
-        state.turnTimer = LOOK_TIME;
+        state.turnTimer = S().look;
         if (exposed) {
           getSpotted(1, '見られた！');
         } else if (state.hidingItem && state.disguiseTimer <= 0) {
@@ -1949,6 +2086,8 @@
       state.turnState = 'idle';
       state.heard = false;
       state.turnTimer = nextTurnDelay();
+      state.again = !state.again && !state.hotel && !state.tut && Math.random() < S().again;
+      if (state.again) state.turnTimer = 0.9 + Math.random() * 0.7;
       leaveCover('自動解除');
     } else if (state.turnState === 'look' && exposed) {
       // Staying in sight, or stepping out mid-look, keeps raising suspicion.
@@ -1967,7 +2106,7 @@
       else if (state.dist < RISK_LINE && !state.hidingItem) goal = Math.max(goal, 0.35);
       if (state.activeScene) goal = Math.max(goal, 0.4);
     }
-    if (isTooFar) goal = Math.max(goal, 0.3 + 0.5 * Math.min(1, state.lostTimer / LOST_LIMIT));
+    if (isTooFar) goal = Math.max(goal, 0.3 + 0.5 * Math.min(1, state.lostTimer / S().lost));
     state.tension += (goal - state.tension) * Math.min(1, dt * (goal > state.tension ? 6 : 1.5));
     state.beat += dt * (1.1 + state.tension * 1.5);
     if (state.beat >= 1) {
@@ -2003,8 +2142,10 @@
         sc.state = 'active';
         sc.timer = 0;
         const extra = state.disguiseTimer > 0 ? 0.8 : 0;
-        sc.peakStart = 1.4;
-        sc.peakEnd = 2.7 + extra;
+        sc.peakStart = 1.4 + (S().jitter ? (Math.random() * 2 - 1) * S().jitter : 0);
+        sc.peakEnd = sc.peakStart + peakLen(1.3) * (1 - rampK() * 0.4) + extra;
+        state.again = false;
+        if (S().ambush && Math.random() < S().ambush) ambushPass(sc);
         addLog(`決定的場面開始: ${sc.label}`);
       }
       if (sc.state === 'active') {
@@ -2022,10 +2163,11 @@
       state.passX = -30;
     }
     if (state.passActive) {
-      state.passX += dt * (state.passer.speed || 80);
-      if (state.passX > W + 90) {
+      const dir = state.passer.dir || 1;
+      state.passX += dt * dir * (state.passer.speed || 80);
+      if (dir > 0 ? state.passX > W + 90 : state.passX < -60) {
         state.passActive = false;
-        state.passTimer = 3 + Math.random() * 3;
+        state.passTimer = (3 + Math.random() * 3) * S().crowd;
       }
     }
 
@@ -2111,7 +2253,7 @@
       if (state.turnState === 'warn' && state.disguiseTimer <= 0) {
         kind = exposed ? 'warn' : 'safe';
         main = exposed ? '！ 隠れろ！' : '隠れた！このまま待とう';
-        sub = h && h.phase === 'glance' ? '周囲を確認中…このあと撮影できる' : state.heard ? '今の音は…？' : 'ターゲットが振り向きそう';
+        sub = h && h.phase === 'glance' ? '周囲を確認中…このあと撮影できる' : state.heard ? '今の音は…？' : state.again ? 'また振り向きそう！' : 'ターゲットが振り向きそう';
         pct = Math.max(0, state.turnTimer / state.warnDur);
       } else if (state.turnState === 'look' && state.disguiseTimer <= 0) {
         kind = state.spotted ? 'warn' : 'safe';
@@ -2123,16 +2265,18 @@
         main = peak ? '★ 今だ！ ★' : sc.label;
         sub = block ? block.why : state.photoCool > 0 ? `カメラ準備中…あと${state.photoCool.toFixed(1)}秒` : sc.type === 'hotelOut' ? '本物の2人だけを撮れ！' : '';
       } else if (state.dist > SAFE_MAX && !h) {
-        kind = 'warn'; main = `見失うまで${Math.max(0, LOST_LIMIT - state.lostTimer).toFixed(1)}秒！`; sub = '「進む ▶」で近づこう';
+        kind = 'warn'; main = `見失うまで${Math.max(0, S().lost - state.lostTimer).toFixed(1)}秒！`; sub = '「進む ▶」で近づこう';
       } else if (state.dist < SAFE_MIN && !(h && h.phase === 'wait')) {
         kind = 'warn'; main = '近すぎる！'; sub = '「◀ 戻る」で離れよう';
       } else if (state.hintShow) {
         kind = h ? 'info' : 'hint'; main = state.hintText;
         if (h) {
-          const mins = 22 * 60 + 10 + Math.floor(h.clock);
+          const mins = S().clock + Math.floor(h.clock);
           const pad = n => (n < 10 ? '0' : '') + n;
           sub = `張り込み ${pad(Math.floor(mins / 60) % 24)}${Math.floor(state.time * 2) % 2 ? ':' : ' '}${pad(mins % 60)}`;
         }
+      } else if (!state.tut && state.time < 3) {
+        kind = 'hint'; main = `ステージ${state.stageIdx + 1}　${S().name}`; sub = S().desc;
       } else if (state.pace !== 0 && !h && !state.hidingItem) {
         kind = 'event'; main = state.pace > 0 ? 'ターゲットが早歩き！' : 'ターゲットがゆっくり…';
       }
@@ -2232,8 +2376,14 @@
     return PASSERS[i];
   }
 
-  // Same outfit; only the expression changes.
-  LOOKS.targetAlert = { ...LOOKS.target, angry: true };
+  // Each stage dresses the couple differently; sunglasses, bag and red hair stay the same.
+  STAGES.forEach(d => {
+    d.lookT = { ...LOOKS.target, ...(d.target || {}) };
+    d.lookP = { ...LOOKS.partner, ...(d.partner || {}) };
+    d.lookA = { ...d.lookT, angry: true };
+  });
+  const targetLook = () => S().lookT;
+  const partnerLook = () => S().lookP;
 
   function drawHead(L) {
     const y = -72;
@@ -2330,6 +2480,7 @@
     if (o.pose === 'wave') { hx = 17; hy = -58 + Math.sin(state.time * 8) * 3; }
     if (o.pose === 'phone') { hx = -3; hy = -66; }
     if (o.pose === 'camera') { hx = 14; hy = -47; }
+    if (o.umbrella) { hx = 10; hy = -46; }
     if (o.pose === 'phone') {
       limb(3, -52, 8, -47, L.coat, 6); limb(8, -47, hx, hy, L.coat, 6);
       rrect(-7, -77, 6, 14, 2, '#0f172a', 1);
@@ -2347,6 +2498,11 @@
       rrect(hx, hy - 7, 13, 9, 1, '#fde68a', 1.2);
       line(hx + 1, hy - 6, hx + 6.5, hy - 2, '#b45309', 1);
       line(hx + 6.5, hy - 2, hx + 12, hy - 6, '#b45309', 1);
+    }
+    if (o.umbrella) {
+      line(hx, hy, hx, -92, OUTLINE, 2);
+      ctx.beginPath(); ctx.moveTo(hx - 26, -88); ctx.quadraticCurveTo(hx, -122, hx + 26, -88); ctx.closePath(); shape(o.umbrella);
+      line(hx, -104, hx - 9, -89, 'rgba(0,0,0,0.3)', 1.2); line(hx, -104, hx + 9, -89, 'rgba(0,0,0,0.3)', 1.2);
     }
     oval(hx, hy, 3.8, 3.8, L.skin, 1.2);
     ctx.restore();
@@ -2440,7 +2596,8 @@
     ctx.save();
     ctx.translate(x, y); ctx.scale(s, s);
     ctx.lineJoin = 'round';
-    rrect(-78, -230, 170, 230, 3, '#3b1d4a', 2);
+    const hc = S().hotel;
+    rrect(-78, -230, 170, 230, 3, hc[0], 2);
     for (let r = 0; r < 3; r++) for (let c = 0; c < 5; c++) {
       ctx.fillStyle = (r * 3 + c * 7) % 4 === 0 ? 'rgba(251,191,36,0.55)' : 'rgba(244,114,182,0.18)';
       ctx.fillRect(-66 + c * 30, -220 + r * 26, 18, 16);
@@ -2452,15 +2609,15 @@
     rrect(-38, -98, 76, 98, 1, g, 0);
     ctx.fillStyle = 'rgba(71,85,105,0.3)'; ctx.fillRect(-1.5, -98, 3, 98);
     ctx.fillStyle = '#9f1239'; ctx.fillRect(-38, -8, 76, 8);
-    poly([-54, -104, 54, -104, 46, -116, -46, -116], '#be185d');
+    poly([-54, -104, 54, -104, 46, -116, -46, -116], hc[1]);
     // neon sign
     const flick = Math.sin(state.time * 13) > 0.96 ? 0.6 : 1;
     rrect(-46, -146, 92, 26, 6, '#1a0b24', 1.5);
     ctx.save();
     ctx.globalAlpha = flick;
-    ctx.shadowColor = '#f472b6'; ctx.shadowBlur = 12;
-    ctx.strokeStyle = '#f472b6'; ctx.lineWidth = 2; ctx.stroke();
-    ctx.fillStyle = '#fbcfe8'; ctx.font = '900 17px sans-serif'; ctx.textAlign = 'center';
+    ctx.shadowColor = hc[2]; ctx.shadowBlur = 12;
+    ctx.strokeStyle = hc[2]; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = hc[3]; ctx.font = '900 17px sans-serif'; ctx.textAlign = 'center';
     ctx.fillText('HOTEL', 0, -127);
     ctx.restore();
     ctx.restore();
@@ -2471,8 +2628,8 @@
     const h = state.hotel;
     const gap = 34 * cs;
     const doorX = targetX + 16 * cs;
-    const lead = h.couple ? h.couple.a : LOOKS.target;
-    const mate = h.couple ? h.couple.b : LOOKS.partner;
+    const lead = h.couple ? h.couple.a : targetLook();
+    const mate = h.couple ? h.couple.b : partnerLook();
     const bag = h.couple ? h.couple.bag : true;
     const pair = (ax, bx, dirA, dirB, alpha, size, walk) => {
       ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
@@ -2503,20 +2660,112 @@
 
   const hash = n => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };
   // Layered skyline with parallax and a street drawn in perspective.
-  function drawBackdrop(w, gy, h, scroll, cs) {
+  const THEMES = {
+    city: { sky: ['#070b1c', '#1b2145', '#4a3560'], b: ['#2c2c55', '#1b2040', '#10162b'], win: ['rgba(196,181,253,0.18)', 'rgba(125,211,252,0.25)', 'rgba(251,191,36,0.38)'], walk: ['#3a4258', '#4b546b'], road: ['#1a1f2c', '#0d1018'] },
+    market: { sky: ['#3b2a6b', '#c2566b', '#f6a04d'], b: ['#8a4a6e', '#6b3a55', '#4a2a3a'], win: ['rgba(253,186,116,0.25)', 'rgba(253,186,116,0.3)', ''], walk: ['#6b5560', '#85707a'], road: ['#3b2f3a', '#241c26'], orb: '#ffd27a', tall: 0.7 },
+    rain: { sky: ['#0b1420', '#1f3044', '#3d5468'], b: ['#2c3e52', '#1e2c3e', '#131d2b'], win: ['rgba(186,230,253,0.16)', 'rgba(186,230,253,0.28)', 'rgba(224,242,254,0.3)'], walk: ['#334155', '#475569'], road: ['#1b2533', '#0b111a'], tall: 1.35, wet: true },
+    neon: { sky: ['#12041f', '#3b0d4f', '#8a1c6b'], b: ['#3d1458', '#2a0e40', '#170826'], win: ['rgba(244,114,182,0.25)', 'rgba(34,211,238,0.3)', 'rgba(250,204,21,0.3)'], walk: ['#3b2a52', '#4f3a6b'], road: ['#1f1430', '#0e0818'], wet: true },
+    port: { sky: ['#02060d', '#0a1a2a', '#17384a'], b: ['#10283a', '#0c1e2c', '#0a1620'], win: ['rgba(125,211,252,0.2)', '', ''], walk: ['#2f3a40', '#3f4b52'], road: ['#1a2226', '#0c1114'], orb: '#e2e8f0' }
+  };
+  const NEON = ['#f472b6', '#22d3ee', '#facc15', '#a78bfa', '#4ade80'];
+  const SIGNS = ['BAR', 'CAFE', 'CLUB', '24H', 'LIVE'];
+  function each(w, scroll, speed, step, fn) {
+    const off = scroll * speed;
+    for (let i = Math.floor(off / step) - 1; i * step - off < w + step; i++) fn(i * step - off, i);
+  }
+  function drawProps(theme, base, w, scroll, cs) {
+    if (theme === 'market') {
+      const st = 84 * cs;
+      each(w, scroll, 0.75, st, (x, i) => {
+        const top = base - (78 + hash(i + 5) * 26) * cs, bw = st - 4 * cs;
+        ctx.fillStyle = ['#5c3a3a', '#4b3b4f', '#6a4632'][Math.floor(hash(i + 9) * 3)]; ctx.fillRect(x, top, bw, base - top);
+        ctx.fillStyle = 'rgba(253,224,140,0.45)'; ctx.fillRect(x + 8 * cs, base - 36 * cs, bw - 16 * cs, 36 * cs);
+        ctx.fillStyle = 'rgba(60,30,20,0.5)'; for (let k = 1; k < 4; k++) ctx.fillRect(x + 8 * cs + k * (bw - 16 * cs) / 4, base - 36 * cs, 2, 36 * cs);
+        const col = ['#b91c1c', '#15803d', '#1d4ed8', '#c2410c'][Math.floor(hash(i + 3) * 4)];
+        for (let k = 0; k < 6; k++) { ctx.fillStyle = k % 2 ? '#e7d8c9' : col; ctx.fillRect(x + k * bw / 6, base - 50 * cs, bw / 6 + 0.5, 12 * cs); }
+        ctx.fillStyle = '#efe2c4'; ctx.fillRect(x + 14 * cs, base - 68 * cs, bw - 28 * cs, 13 * cs);
+        ctx.fillStyle = col; ctx.font = `900 ${10 * cs}px sans-serif`; ctx.textAlign = 'center';
+        ctx.fillText(['八百屋', '喫茶', '書店', '肉の店'][((i % 4) + 4) % 4], x + bw / 2, base - 58 * cs);
+      });
+      const ly = base - 128 * cs;
+      ctx.fillStyle = 'rgba(40,20,30,0.7)'; ctx.fillRect(-10, ly, w + 20, 1.5);
+      each(w, scroll, 0.9, 46 * cs, (x, i) => oval(x, ly + 8 * cs, 6 * cs, 8 * cs, i % 2 ? '#ef4444' : '#fbbf24', 1));
+    } else if (theme === 'neon') {
+      each(w, scroll, 0.75, 70 * cs, (x, i) => {
+        const col = NEON[Math.floor(hash(i + 4) * NEON.length)], y = base - (150 + hash(i + 8) * 50) * cs;
+        ctx.save();
+        ctx.globalAlpha = 0.75;
+        ctx.fillStyle = '#12051f'; ctx.fillRect(x + 8 * cs, y, 50 * cs, 20 * cs);
+        ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.strokeRect(x + 8 * cs, y, 50 * cs, 20 * cs);
+        ctx.fillStyle = col; ctx.font = `900 ${12 * cs}px sans-serif`; ctx.textAlign = 'center';
+        ctx.fillText(SIGNS[Math.floor(hash(i + 2) * SIGNS.length)], x + 33 * cs, y + 14.5 * cs);
+        ctx.fillStyle = NEON[Math.floor(hash(i + 17) * NEON.length)]; ctx.globalAlpha = 0.45; ctx.fillRect(x + 60 * cs, y + 10 * cs, 7 * cs, 50 * cs);
+        ctx.restore();
+      });
+    } else if (theme === 'port') {
+      const sea = base - 46 * cs;
+      ctx.fillStyle = '#0b2233'; ctx.fillRect(-10, sea, w + 20, 46 * cs);
+      ctx.fillStyle = 'rgba(148,197,220,0.22)';
+      each(w, scroll, 0.3, 50 * cs, (x, i) => ctx.fillRect(x + hash(i) * 20 * cs, sea + (6 + hash(i + 7) * 34) * cs, 18 * cs, 2));
+      // cranes
+      each(w, scroll, 0.25, 230 * cs, (x, i) => {
+        const c = '#23465e', t = base - 190 * cs;
+        ctx.fillStyle = c;
+        ctx.fillRect(x, t, 6 * cs, 150 * cs); ctx.fillRect(x + 40 * cs, t, 6 * cs, 150 * cs);
+        ctx.fillRect(x - 50 * cs, t + 14 * cs, 150 * cs, 7 * cs);
+        ctx.fillRect(x + 20 * cs, t - 22 * cs, 6 * cs, 36 * cs);
+        ctx.fillRect(x - 36 * cs, t + 20 * cs, 1.5, 50 * cs);
+        line(x + 23 * cs, t - 22 * cs, x - 48 * cs, t + 14 * cs, c, 2); line(x + 23 * cs, t - 22 * cs, x + 98 * cs, t + 14 * cs, c, 2);
+        ctx.fillStyle = Math.sin((state.time || 0) * 3 + i) > 0 ? '#ef4444' : '#7f1d1d'; ctx.fillRect(x + 20 * cs, t - 27 * cs, 6 * cs, 5 * cs);
+      });
+      // containers
+      each(w, scroll, 0.75, 150 * cs, (x, i) => {
+        if (hash(i + 21) < 0.35) return;
+        const n = 1 + Math.floor(hash(i + 6) * 2);
+        for (let k = 0; k < n; k++) {
+          const y = base - (k + 1) * 38 * cs, cx = x + k * 12 * cs;
+          ctx.fillStyle = ['#6b2a2a', '#24506b', '#7a5a1e', '#2c5a40'][Math.floor(hash(i * 3 + k) * 4)]; ctx.fillRect(cx, y, 100 * cs, 37 * cs);
+          ctx.fillStyle = 'rgba(0,0,0,0.28)'; for (let q = 6; q < 98; q += 9) ctx.fillRect(cx + q * cs, y + 3 * cs, 3 * cs, 31 * cs);
+        }
+      });
+    }
+  }
+  function drawRain(w, h) {
+    const t = state.time || 0;
+    ctx.strokeStyle = 'rgba(186,215,240,0.35)'; ctx.lineWidth = 1; ctx.beginPath();
+    for (let i = 0; i < 60; i++) {
+      const y = ((hash(i + 90) * h + t * (520 + hash(i) * 200)) % (h + 20)) - 10;
+      const x = hash(i + 300) * (w + 60);
+      ctx.moveTo(x, y); ctx.lineTo(x - 4, y + 14);
+    }
+    ctx.stroke();
+  }
+  function drawBackdrop(w, gy, h, scroll, cs, theme = 'city') {
+    const T = THEMES[theme] || THEMES.city;
     const sky = ctx.createLinearGradient(0, 0, 0, gy);
-    sky.addColorStop(0, '#070b1c'); sky.addColorStop(0.6, '#1b2145'); sky.addColorStop(1, '#4a3560');
+    sky.addColorStop(0, T.sky[0]); sky.addColorStop(0.6, T.sky[1]); sky.addColorStop(1, T.sky[2]);
     ctx.fillStyle = sky; ctx.fillRect(-10, -10, w + 20, gy + 10);
-    ctx.fillStyle = 'rgba(255,255,255,0.5)';
-    for (let i = 0; i < 24; i++) ctx.fillRect(hash(i) * w, hash(i + 50) * gy * 0.6, 1.5, 1.5);
-    oval(w * 0.24, gy * 0.36, 16 * cs, 16 * cs, '#f1e7c8', 0);
-    oval(w * 0.24 + 7 * cs, gy * 0.36 - 4 * cs, 14 * cs, 14 * cs, '#121733', 0);
+    if (theme === 'city' || theme === 'port') {
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      for (let i = 0; i < 24; i++) ctx.fillRect(hash(i) * w, hash(i + 50) * gy * 0.6, 1.5, 1.5);
+    }
+    if (theme === 'city') {
+      oval(w * 0.24, gy * 0.36, 16 * cs, 16 * cs, '#f1e7c8', 0);
+      oval(w * 0.24 + 7 * cs, gy * 0.36 - 4 * cs, 14 * cs, 14 * cs, '#121733', 0);
+    } else if (T.orb) {
+      const oy = gy * (theme === 'market' ? 0.55 : 0.3), orad = (theme === 'market' ? 30 : 15) * cs;
+      const g = ctx.createRadialGradient(w * 0.3, oy, orad * 0.5, w * 0.3, oy, orad * 3);
+      g.addColorStop(0, theme === 'market' ? 'rgba(255,210,122,0.6)' : 'rgba(226,232,240,0.3)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g; ctx.fillRect(w * 0.3 - orad * 3, oy - orad * 3, orad * 6, orad * 6);
+      oval(w * 0.3, oy, orad, orad, T.orb, 0);
+    }
     const base = gy - 8;
+    const tall = T.tall || 1;
     const layer = (speed, step, minH, varH, col, win, seed, depth) => {
       const off = scroll * speed, st = step * cs;
       for (let i = Math.floor(off / st) - 1; i * st - off < w + st; i++) {
         const x = i * st - off, bw = st * (0.72 + hash(i + seed) * 0.22);
-        const bh = Math.min(gy * 0.95, (minH + hash(i * 3 + seed) * varH) * cs), top = base - bh;
+        const bh = Math.min(gy * 0.95, (minH + hash(i * 3 + seed) * varH) * cs * tall), top = base - bh;
         if (depth) poly([x + bw, top, x + bw + 8 * cs, top + 6 * cs, x + bw + 8 * cs, base, x + bw, base], 'rgba(5,8,18,0.9)', 0);
         ctx.fillStyle = col; ctx.fillRect(x, top, bw, bh);
         if (hash(i + seed * 2) > 0.7) ctx.fillRect(x + bw / 2 - 1, top - 12 * cs, 2, 12 * cs);
@@ -2528,12 +2777,16 @@
         }
       }
     };
-    layer(0.15, 46, 110, 110, '#2c2c55', 'rgba(196,181,253,0.18)', 11, false);
-    layer(0.4, 62, 80, 90, '#1b2040', 'rgba(125,211,252,0.25)', 23, true);
-    layer(0.75, 90, 50, 80, '#10162b', 'rgba(251,191,36,0.38)', 37, true);
+    if (theme === 'port') layer(0.1, 40, 60, 50, T.b[0], T.win[0], 11, false);
+    else {
+      layer(0.15, 46, 110, 110, T.b[0], T.win[0], 11, false);
+      layer(0.4, 62, 80, 90, T.b[1], T.win[1], 23, true);
+      if (theme !== 'market') layer(0.75, 90, 50, 80, T.b[2], T.win[2], 37, true);
+    }
+    drawProps(theme, base, w, scroll, cs);
     // street lamps
     const ls = 190 * cs, lo = scroll % ls;
-    for (let x = -lo + ls * 0.5; x < w + 40; x += ls) {
+    for (let x = -lo + ls * 0.5; theme !== 'market' && x < w + 40; x += ls) {
       const lh = 120 * cs;
       const g = ctx.createRadialGradient(x + 10 * cs, base - lh, 0, x + 10 * cs, base - lh, 46 * cs);
       g.addColorStop(0, 'rgba(253,224,140,0.45)'); g.addColorStop(1, 'rgba(253,224,140,0)');
@@ -2546,7 +2799,7 @@
     const spread = y => 1 + (y - base) / Math.max(60, depthY) * 1.3;
     const px = (x, y) => vx + (x - vx) * spread(y);
     const sw = ctx.createLinearGradient(0, base, 0, curb);
-    sw.addColorStop(0, '#3a4258'); sw.addColorStop(1, '#4b546b');
+    sw.addColorStop(0, T.walk[0]); sw.addColorStop(1, T.walk[1]);
     ctx.fillStyle = sw; ctx.fillRect(-10, base, w + 20, curb - base);
     const tile = 40, to = scroll % tile;
     ctx.strokeStyle = 'rgba(15,23,42,0.35)'; ctx.lineWidth = 1; ctx.beginPath();
@@ -2557,11 +2810,16 @@
     ctx.fillStyle = '#262c3b'; ctx.fillRect(-10, curb + 3, w + 20, 5);
     // road
     const rd = ctx.createLinearGradient(0, curb, 0, h);
-    rd.addColorStop(0, '#1a1f2c'); rd.addColorStop(1, '#0d1018');
+    rd.addColorStop(0, T.road[0]); rd.addColorStop(1, T.road[1]);
     ctx.fillStyle = rd; ctx.fillRect(-10, curb + 8, w + 20, h - curb);
     const ly = curb + (h - curb) * 0.5, lh2 = Math.max(3, (h - curb) * 0.07), dash = 90, d0 = scroll % dash;
     for (let x = -d0 - dash * 3; x < w + dash * 3; x += dash)
-      poly([px(x, ly), ly, px(x + 45, ly), ly, px(x + 45, ly + lh2), ly + lh2, px(x, ly + lh2), ly + lh2], 'rgba(226,232,240,0.35)', 0);
+      poly([px(x, ly), ly, px(x + 45, ly), ly, px(x + 45, ly + lh2), ly + lh2, px(x, ly + lh2), ly + lh2], theme === 'port' ? 'rgba(250,204,21,0.4)' : 'rgba(226,232,240,0.35)', 0);
+    if (T.wet) {
+      ctx.save(); ctx.globalAlpha = theme === 'neon' ? 0.22 : 0.12;
+      each(w, scroll, 1, 60, (x, i) => { ctx.fillStyle = theme === 'neon' ? NEON[Math.floor(hash(i) * NEON.length)] : '#bae6fd'; ctx.fillRect(x, curb + 10, 10 + hash(i + 1) * 14, (h - curb) * (0.3 + hash(i + 2) * 0.6)); });
+      ctx.restore();
+    }
   }
 
   function draw(forPhoto) {
@@ -2575,7 +2833,7 @@
     }
 
     const groundY = groundAt();
-    drawBackdrop(W, groundY, H, state.prog * 14, charScale() * 0.9);
+    drawBackdrop(W, groundY, H, state.prog * 14, charScale() * 0.9, S().theme);
 
     // Safe distance zone visual
     const { targetX, scale } = stageLayout();
@@ -2613,12 +2871,12 @@
 
     // Active Scene partner
     const sc = state.activeScene;
-    let leadLook = LOOKS.target;
+    let leadLook = targetLook();
     if (state.hotel) leadLook = drawHotelPeople(targetX, footY, cs);
     else if (sc) {
       if (sc.type !== 'phone') {
         const px = targetX + 38 * cs;
-        drawPerson(px, footY, cs, -1, sc.type === 'meet2' ? LOOKS.partner2 : LOOKS.partner,
+        drawPerson(px, footY, cs, -1, sc.type === 'meet2' ? LOOKS.partner2 : partnerLook(),
           { pose: sc.type === 'handoff' ? 'reach' : 'wave' });
       }
     }
@@ -2640,7 +2898,7 @@
       ctx.lineTo(targetX - reach, groundY + 10);
       ctx.closePath();
       ctx.fill();
-      drawPerson(targetX, footY, cs, -1, state.hotel ? { ...leadLook, angry: true } : LOOKS.targetAlert, { briefcase: true, pose: state.spotted ? 'reach' : '' });
+      drawPerson(targetX, footY, cs, -1, state.hotel ? { ...leadLook, angry: true } : S().lookA, { briefcase: true, pose: state.spotted ? 'reach' : '' });
     } else {
       const pose = !sc ? '' : sc.type === 'phone' ? 'phone' : sc.type === 'handoff' ? 'reach' : 'wave';
       const shake = state.turnState === 'warn' ? Math.sin(state.time * 40) * 1.2 : 0;
@@ -2654,7 +2912,7 @@
 
     // Passerby
     if (state.passActive) {
-      state.passer.looks.forEach((L, i) => drawPerson(state.passX - i * 22 * cs, footY + 2 + i * 3, cs * 1.03, 1, L, { walk: 1, phase: state.passX / 7 + i * 2 }));
+      state.passer.looks.forEach((L, i) => drawPerson(state.passX - i * 22 * cs, footY + 2 + i * 3, cs * 1.03, state.passer.dir || 1, L, { walk: 1, phase: state.passX / 7 + i * 2, umbrella: S().theme === 'rain' ? ['#475569', '#7f1d1d', '#1e40af', '#166534'][(lastPasser + i + 4) % 4] : '' }));
     }
 
     // Detective
@@ -2681,6 +2939,7 @@
       }
     }
 
+    if (S().theme === 'rain') drawRain(W, H);
     ctx.restore();
 
     // Control guides and tension effects (left out of photos)
@@ -2764,6 +3023,42 @@
     });
   }
 
+  // ===== Stage select =====
+  function drawStageArt(cv, i) {
+    const d = STAGES[i];
+    paintOn(cv, (w, h) => {
+      drawBackdrop(w, 124, h, 200 + i * 170, 0.6, d.theme);
+      drawPerson(76, 132, 1.05, 1, d.lookT, { briefcase: true });
+      if (d.theme === 'rain') drawRain(w, h);
+    });
+  }
+  function openStages() {
+    const body = document.getElementById('stageBody');
+    const latest = latestStage();
+    body.innerHTML = '<div style="color:#94a3b8;font-size:12px">クリアすると次のステージが解放されます。先に進むほど難しく、報酬も増えます。</div>' +
+      STAGES.map((d, i) => {
+        const open = isUnlocked(i), done = !!progress.cleared[i];
+        const stars = '★'.repeat(i + 1) + '☆'.repeat(STAGES.length - i - 1);
+        const meta = !open ? `🔒 ステージ${i}をクリアで解放` : `報酬×${d.rate}　` + (done ? `ベスト${progress.best[i] || 0}点` : `初クリア+${fmtMoney(d.first)}`);
+        return `<button class="stage-card${!open ? ' locked' : i === latest && !done ? ' next' : ''}" data-stage="${i}" ${open ? '' : 'disabled'}>
+          <canvas width="152" height="152"></canvas>
+          <div><span class="step-no">STAGE ${i + 1}</span> <span class="stars">${stars}</span> ${done ? '<span class="badge-ev">クリア</span>' : ''}
+          <b class="t">${d.name}</b>${d.desc}<div class="meta">${meta}</div></div></button>`;
+      }).join('');
+    Array.prototype.forEach.call(body.querySelectorAll('[data-stage]'), (b, i) => {
+      drawStageArt(b.querySelector('canvas'), i);
+      b.onclick = () => {
+        if (!isUnlocked(i)) return;
+        safeSet(KEY_TUTORIAL, '1');
+        resetGame(false, i);
+      };
+    });
+    openModal('stageModal');
+    const nx = body.querySelector('.stage-card.next');
+    body.scrollTop = 0;
+    if (nx && latest > 1) body.scrollTop = Math.max(0, nx.getBoundingClientRect().top - body.getBoundingClientRect().top - 120);
+  }
+
   // ===== Finish / Result =====
   function finishGame(isWin, reason, quit = false) {
     state.running = false;
@@ -2785,37 +3080,67 @@
     // One payout per run, based on the final score and how the run ended.
     const mult = quit ? QUIT_RATE : !isWin ? FAIL_RATE : isPerfect ? PERFECT_RATE : 1;
     const rateNote = quit ? '（途中終了のため2割）' : !isWin ? '（失敗のため半額）' : '';
-    const finalSale = Math.round(totalScore * G_PER_POINT * mult);
+    const si = state.stageIdx, st = S();
+    const finalSale = Math.round(totalScore * G_PER_POINT * mult * st.rate);
+    const hasNext = isWin && si + 1 < STAGES.length;
+    const firstClear = isWin && !progress.cleared[si];
+    if (isWin) {
+      progress.best[si] = Math.max(progress.best[si] || 0, totalScore);
+      if (firstClear) {
+        progress.cleared[si] = true;
+        totalMoney += st.first; // paid at once so it cannot be lost
+        safeSet(KEY_MONEY, totalMoney);
+        addLog(`初クリアボーナス: ${fmtMoney(st.first)}`);
+      }
+      safeSet(KEY_STAGE, JSON.stringify(progress));
+    }
+    const unlockBox = firstClear ? `<div class="unlock-box">${hasNext ? `ステージ${si + 2}「${STAGES[si + 1].name}」解放！` : '全ステージクリア！おめでとう！'}<small>初クリアボーナス +${fmtMoney(st.first)} を受け取りました</small></div>` : '';
 
-    document.getElementById('resultTitle').textContent = quit ? '途中終了' : isWin ? '依頼完了！' : '失敗…';
+    document.getElementById('resultTitle').textContent = quit ? '途中終了' : isWin ? `ステージ${si + 1} クリア！` : '失敗…';
     const body = document.getElementById('resultBody');
     body.innerHTML = `
+      ${unlockBox}
       <div class="breakdown">
-        <div><b>${reason}</b></div>
+        <div><b>ステージ${si + 1}「${st.name}」　${reason}</b></div>
         <div>今回の合計スコア：<b>${totalScore}点</b></div>
-        <div>証拠写真：<b>${evCount}/4枚</b> ${isPerfect ? '<span class="badge-ev">パーフェクト1.2倍！</span>' : ''}</div>
+        <div>証拠：<b>${evCount}/4</b> ${isPerfect ? '<span class="badge-ev">パーフェクト1.2倍！</span>' : ''}</div>
         ${state.bonus ? `<div>回避ボーナス：+${state.bonus}点</div>` : ''}
         ${hotelLine}
         <div id="saleLine">写真の買取額：<b>${fmtMoney(finalSale)}</b>${rateNote}</div>
+        ${st.rate > 1 ? `<div>ステージ報酬：×${st.rate}倍込み</div>` : ''}
       </div>
       ${photos.length ? `<div style="font-size:12px;color:#94a3b8;margin-bottom:-6px">撮った写真 ${photos.length}枚（タップで拡大）</div><div class="result-photos" id="resultPhotos"></div>` : ''}
       ${finalSale > 0 ? `<button class="primary-btn" id="sellAllBtn">まとめて売る（${fmtMoney(finalSale)}）</button>` : ''}
       ${finalSale > 0 ? `<button class="secondary-btn" id="sellDoubleBtn">ADを見て2倍で売る（${fmtMoney(finalSale*2)}）</button>` : ''}
       ${!isWin && !quit && !finished && !state.usedRevive ? `<button class="secondary-btn" id="reviveBtn">ADを見て警戒度0で続行</button>` : ''}
+      ${hasNext ? `<button class="${finalSale > 0 ? 'secondary-btn' : 'primary-btn'}" id="nextBtn">${finalSale > 0 ? '売って次のステージへ' : '次のステージへ'}</button>` : ''}
       <button class="secondary-btn" id="retryBtn">もう一度遊ぶ</button>
+      <button class="secondary-btn" id="resultStages">ステージ選択</button>
       <button class="secondary-btn" id="resultShop">探偵ショップ</button>
       <button class="secondary-btn" id="exitBtn">終了して待機画面へ</button>
     `;
     const strip = document.getElementById('resultPhotos');
     if (strip) {
-      // Evidence first, best shot leading.
-      photos.slice().sort((a, b) => (b.isEvidence - a.isEvidence) || (b.total - a.total)).forEach(p => {
+      const add = (p, parent) => {
         const card = document.createElement('button');
-        card.className = 'photo-card' + (p.isEvidence ? ' ev' : '');
+        card.className = 'photo-card' + (p.isEvidence ? ' ev' : '') + (p.isEvidence && p.hotel ? ' hotel' : '');
+        card.setAttribute('data-tag', p.hotelTag || '証拠');
         card.innerHTML = `<img src="${p.img}" alt="${p.sceneLabel}"><span>${p.total}点</span>`;
         card.onclick = () => showPhotoDetail(p);
-        strip.appendChild(card);
-      });
+        parent.appendChild(card);
+      };
+      // Evidence first (best shot leading), then the hotel pair as one group, then misses.
+      const byScore = (a, b) => b.total - a.total;
+      photos.filter(p => p.isEvidence && !p.hotel).sort(byScore).forEach(p => add(p, strip));
+      const pair = photos.filter(p => p.isEvidence && p.hotel);
+      if (pair.length) {
+        const set = document.createElement('div');
+        set.className = 'hotel-set' + (pair.length === 1 ? ' one' : '');
+        set.innerHTML = `<div>${pair.length > 1 ? 'ホテルの2枚で証拠1つ' : 'ホテル＝証拠1つ'}</div>`;
+        pair.forEach(p => add(p, set));
+        strip.appendChild(set);
+      }
+      photos.filter(p => !p.isEvidence).sort(byScore).forEach(p => add(p, strip));
     }
     const sellAll = document.getElementById('sellAllBtn');
     const sellDouble = document.getElementById('sellDoubleBtn');
@@ -2836,6 +3161,8 @@
       box.innerHTML = `売却しました！<b>+${fmtMoney(amount)}</b><small id="resultWallet">所持：${fmtMoney(totalMoney)}</small>`;
       sellAll.parentNode.replaceChild(box, sellAll);
       if (sellDouble) sellDouble.parentNode.removeChild(sellDouble);
+      const nb = document.getElementById('nextBtn');
+      if (nb) { nb.className = 'primary-btn'; nb.textContent = '次のステージへ'; }
       updateHUD();
     };
     pendingSale = sellAll ? { amount: finalSale, sell: () => sellPhotos(finalSale, 'まとめて売却') } : null;
@@ -2848,6 +3175,7 @@
       state.stun = 0;
       state.spotted = false;
       state.heard = false;
+      state.again = false;
       state.turnState = 'idle';
       state.turnTimer = nextTurnDelay();
       state.lostTimer = 0;
@@ -2858,6 +3186,12 @@
       updateHUD();
       showToast('警戒度リセット！続行！');
     };
+    const nextBtn = document.getElementById('nextBtn');
+    if (nextBtn) nextBtn.onclick = () => {
+      if (sellAll && !state.paid) sellPhotos(finalSale, 'まとめて売却');
+      resetGame(false, si + 1);
+    };
+    document.getElementById('resultStages').onclick = openStages;
     document.getElementById('retryBtn').onclick = resetGame;
     document.getElementById('resultShop').onclick = openShop;
     document.getElementById('exitBtn').onclick = () => {
@@ -2865,6 +3199,7 @@
       showStandby('ゲームを終了しました');
     };
     openModal('resultModal');
+    body.scrollTop = 0;
     updateHUD();
   }
 
@@ -2908,11 +3243,12 @@
       <details class="more"><summary>くわしいルール</summary>
       <ul class="help-list">
         <li><b>目的</b>：ターゲットを尾行し、証拠写真を4つ中3つ集めよう。</li>
+        <li><b>ステージ</b>：全${STAGES.length}ステージ。クリアすると次が解放され、進むほど難しく報酬も高くなります。初めてクリアするとボーナスがもらえます。</li>
         <li><b>移動</b>：「戻る」「進む」を長押し。近いほど高得点ですが、居座ると警戒度が上がります。</li>
-        <li><b>撮影</b>：「★今だ！★」の前後だけが証拠になります。通行人に顔を隠されると失敗です。警戒度${THRILL_ALERT}以上で撮ると+20点。</li>
+        <li><b>撮影</b>：「★今だ！★」の前後だけが証拠になります。通行人に顔を隠されると、変装中でも失敗です。警戒度${THRILL_ALERT}以上で撮ると+20点。</li>
         <li><b>隠れる</b>：「！」が出たらアイテムで隠れよう。撮影のあとにも振り向きます。やり過ごすと自動で出ます。直前で隠れると+${DODGE_BONUS}点（回避ボーナスは1プレイ${DODGE_CAP}点まで）。途中で出れば残りの秒数をすぐ使えます。使い切るか残り${MIN_REMAIN}秒未満になると回復待ちです。</li>
         <li><b>変装</b>：1プレイ1回。${DISGUISE_DUR}秒間見つかりません。</li>
-        <li><b>ホテル</b>：入る・出るの2枚で+${HOTEL_SET_BONUS}点。出てくるときは服が変わっていることも。張り込み中は「進む」で近づけます。人違い1回で本物が急ぎ足に、2回で裏口へ逃げます。</li>
+        <li><b>ホテル</b>：入る・出るのどちらか1枚で証拠1つ。2枚そろうと+${HOTEL_SET_BONUS}点。出てくるときは服が変わっていることも。張り込み中は「進む」で近づけます。人違い1回で本物が急ぎ足に、2回で裏口へ逃げます。</li>
         <li><b>報酬</b>：結果画面で写真を売ると${CURRENCY}が手に入り、ショップで道具を買えます。失敗すると半額、途中終了は2割です。</li>
       </ul>
       <div class="breakdown">${ITEMS_DEF.map(d => `<div><b>${d.name}</b>（${d.max}秒／回復${d.regen}秒）：${d.desc}</div>`).join('')}</div>
@@ -3005,6 +3341,7 @@
     if (!isPlaying()) return;
     holdGame();
     addLog('一時停止');
+    document.getElementById('pauseTitle').textContent = state.tut ? '一時停止中' : `一時停止中（ステージ${state.stageIdx + 1}）`;
     openModal('pauseModal');
   };
   document.getElementById('btnResume').onclick = () => {
@@ -3029,13 +3366,13 @@
   };
   document.getElementById('btnStart').onclick = () => {
     safeSet(KEY_TUTORIAL, '1');
-    resetGame();
+    openStages();
   };
   document.getElementById('btnTut').onclick = () => resetGame(true);
   document.getElementById('tutSkip').onclick = () => {
     safeSet(KEY_PRACTICE, '1');
     safeSet(KEY_TUTORIAL, '1');
-    resetGame();
+    resetGame(false, latestStage());
   };
   function offerTutorial() {
     document.getElementById('helpBody').innerHTML = `
@@ -3061,7 +3398,7 @@
         card.innerHTML = `
           <img src="${p.img}">
           <div class="photo-meta">
-            <div><b>${p.total}点</b> / ${fmtMoney(p.price)} ${p.isEvidence ? '<span class="badge-ev">証拠</span>' : ''} ${p.sold ? '<span class="badge-sold">売却済</span>' : ''}</div>
+            <div><b>${p.total}点</b> / ${fmtMoney(p.price)} ${p.isEvidence ? `<span class="badge-ev">${p.hotelTag || '証拠'}</span>` : ''} ${p.sold ? '<span class="badge-sold">売却済</span>' : ''}</div>
             <div style="color:#94a3b8">${p.sceneLabel}</div>
           </div>
         `;
@@ -3083,6 +3420,7 @@
         <div>変装ボーナス: ${p.disguiseBonus}点 / スリルボーナス: ${p.thrillBonus}点</div>`}
         ${p.burstCount > 1 ? `<div>連写: ${p.burstCount}枚からベストの1枚を採用</div>` : ''}
         ${p.coverRate < 1 ? `<div>新聞越しの撮影: ×${p.coverRate}</div>` : ''}
+        ${p.hotel && p.isEvidence ? '<div>ホテルの写真は、入る・出るを合わせて証拠1つです。</div>' : ''}
         ${p.hotel ? `<div>ホテル写真（1枚分×${p.hotelRate}）: ${p.total - p.setBonus}点${p.setBonus ? ` / 出入りセットボーナス: +${p.setBonus}点` : ''}</div>` : ''}
         <div>合計: <b>${p.total}点</b>（目安: <b>${fmtMoney(p.price)}</b>）${p.sold ? ' <span class="badge-sold">売却済</span>' : ''}</div>
       </div>
@@ -3178,7 +3516,7 @@
   };
 
   // Start
-  resetGame();
+  resetGame(false, latestStage());
   drawHero();
   showStandby('尾行して決定的瞬間を激写せよ！');
   if (safeGet(KEY_TUTORIAL, '') !== '1' && safeGet(KEY_PRACTICE, '') !== '1') offerTutorial();
