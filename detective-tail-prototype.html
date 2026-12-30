@@ -357,6 +357,13 @@
   }
   .sns-preview img { width: 100%; display: block; border-radius: 10px; -webkit-touch-callout: default; }
   .sns-preview div { margin-top: 6px; color: var(--muted); font-size: 12px; text-align: center; }
+  .share-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .share-btn {
+    border: none; border-radius: 10px; padding: 11px 8px; font-size: 13px; font-weight: 800;
+    cursor: pointer; color: #fff;
+  }
+  .share-x { background: #111; border: 1px solid #475569; }
+  .share-ig { background: linear-gradient(135deg, #f58529, #dd2a7b 55%, #8134af); }
 
   /* Compact controls on short screens (landscape, small previews) */
   @media (max-height: 460px) {
@@ -894,6 +901,9 @@
   const EARLY_KISS_PENALTY = 30; // shooting before the kiss spoils the moment
   const BLUR_RATE = 0.5, SOFT_RATE = 0.85, PART_RATE = 0.7;
   const FIT_BONUS = 5, FIT_PENALTY = 8;
+  const PHONE_RATE = 0.4;     // a phone call alone is weak evidence
+  const SPOT_PENALTY = 30;    // score lost each time the target spots the detective
+  const GAME_URL = 'https://gekisha.momotool.net/';
 
   // Places along the route and how naturally each cover fits there.
   const ZONES = {
@@ -1136,6 +1146,7 @@
       feint: false,
       closeCall: false,
       spotted: false,
+      spots: 0, // times the target noticed the detective
       heard: false, // turning because of the shutter sound
       stun: 0,
       pace: 0,
@@ -1731,12 +1742,13 @@
   function getSpotted(ratio, msg) {
     const dmg = Math.round(lerp(15, 30, closeness()) * ratio * S().dmg);
     state.spotted = true;
+    state.spots = (state.spots || 0) + 1;
     state.alert += dmg;
     state.stun = S().easy ? 1.2 : STUN_TIME;
     state.shake = 0.4;
     sfx.spotted();
-    addLog(`見られた！ 警戒+${dmg}`);
-    showToast(`${msg} 警戒度+${dmg}`, 1400);
+    addLog(`見られた！ 警戒+${dmg}　結果-${SPOT_PENALTY}点`);
+    showToast(`${msg} 警戒度+${dmg}　結果-${SPOT_PENALTY}点`, 1600);
   }
   function photoBlock() {
     if (state.stun > 0) return { label: `動揺 ${state.stun.toFixed(1)}s`, msg: '見つかった直後は撮れない！', why: `見つかって動揺中…あと${state.stun.toFixed(1)}秒`, locked: true };
@@ -2162,6 +2174,7 @@
       else if (isPeak && state.dist < RISK_LINE) caption = '超接近！ドアップの決定的瞬間！';
       else if (blur === 1) caption = '少し甘いけど、証拠にはなる';
       else if (isPeak && state.activeScene.type === 'kiss') caption = 'キスの瞬間をバッチリ押さえた！';
+      else if (isPeak && state.activeScene.type === 'phone') caption = '電話してるだけ。証拠としては弱い…';
       else if (isPeak) caption = '顔クッキリ！証拠の瞬間バッチリ！';
       else caption = t < sc.peakStart ? 'もう少し引きつけたかった…' : 'ちょっと出遅れた…';
     } else {
@@ -2176,12 +2189,13 @@
     const isEvidence = timingScore >= NEAR_SCORE && !faceHidden;
     const coverRate = fromCover && isScene ? 0.7 : 1;
     const earlyKiss = isScene && state.activeScene.type === 'kiss' && timingScore === -EARLY_KISS_PENALTY;
-    let total = wrong ? -WRONG_PENALTY : earlyKiss ? -EARLY_KISS_PENALTY : Math.round(raw * coverRate * qualityRate);
+    const phoneRate = isScene && !wrong && state.activeScene.type === 'phone' ? PHONE_RATE : 1;
+    let total = wrong ? -WRONG_PENALTY : earlyKiss ? -EARLY_KISS_PENALTY : Math.round(raw * coverRate * qualityRate * phoneRate);
     let setBonus = 0, hotelRate = HOTEL_RATE;
     if (isHotel && !wrong) {
       const entering = state.activeScene.type === 'hotelIn';
       hotelRate = entering ? HOTEL_RATE : HOTEL_OUT_RATE;
-      total = Math.round(raw * hotelRate * coverRate * qualityRate);
+      total = Math.round(raw * hotelRate * coverRate * qualityRate * phoneRate);
       if (isEvidence) {
         if (entering) hotel.inShot = true;
         else {
@@ -2222,7 +2236,7 @@
       total, price, isEvidence, isPeak, isScene,
       disguiseBonus, thrillBonus, faceHidden,
       timingScore, faceScore, distScore,
-      hotel: isHotel && !wrong, wrong, setBonus, hotelRate, raw,
+      hotel: isHotel && !wrong, wrong, setBonus, hotelRate, phoneRate, raw,
       hotelTag: isHotel && !wrong ? `${place().name} ${state.activeScene.type === 'hotelIn' ? '入' : '出'}` : '', coverRate, burstCount,
       caption,
       sceneLabel: wrong ? '人違いのカップル' : isHotel ? (state.activeScene.type === 'hotelIn' ? place().inName : place().outName) : isScene ? state.activeScene.label : 'ただの街並み',
@@ -4040,7 +4054,9 @@
     moveDir = 0;
     clearCover();
     if (gameStarted && !loopStopped) draw();
-    const totalScore = Math.max(0, photos.reduce((s, p) => s + p.total, 0) + state.bonus);
+    const spotPenalty = (state.spots || 0) * SPOT_PENALTY;
+    const totalScore = Math.max(0, photos.reduce((s, p) => s + p.total, 0) + state.bonus - spotPenalty);
+    state.lastScore = totalScore;
     const finished = state.prog >= TOTAL_PROG;
     if (totalScore > bestScore) {
       bestScore = totalScore;
@@ -4079,6 +4095,7 @@
         <div>今回の合計スコア：<b>${totalScore}点</b></div>
         <div>証拠：<b>${evCount}/${EV_TOTAL}</b>（クリア${st.need}枚） ${isPerfect ? '<span class="badge-ev">パーフェクト1.2倍！</span>' : ''}</div>
         ${state.bonus ? `<div>回避ボーナス：+${state.bonus}点</div>` : ''}
+        ${state.spots ? `<div>見つかった：${state.spots}回（-${spotPenalty}点）</div>` : ''}
         ${hotelLine}
         <div id="saleLine">写真の買取額：<b>${fmtMoney(finalSale)}</b>${rateNote}</div>
         ${st.rate > 1 ? `<div>ステージ報酬：×${st.rate}倍込み</div>` : ''}
@@ -4088,6 +4105,10 @@
       ${finalSale > 0 ? `<button class="secondary-btn" id="sellDoubleBtn">ADを見て2倍で売る（${fmtMoney(finalSale*2)}）</button>` : ''}
       ${!isWin && !quit && !finished && !state.usedRevive ? `<button class="secondary-btn" id="reviveBtn">ADを見て警戒度0で続行</button>` : ''}
       ${hasNext ? `<button class="${finalSale > 0 ? 'secondary-btn' : 'primary-btn'}" id="nextBtn">${finalSale > 0 ? '売って次のステージへ' : '次のステージへ'}</button>` : ''}
+      <div class="share-row">
+        <button class="share-btn share-x" id="shareX" type="button">Xに投稿</button>
+        <button class="share-btn share-ig" id="shareIg" type="button">インスタに投稿</button>
+      </div>
       <button class="secondary-btn" id="retryBtn">もう一度遊ぶ</button>
       <button class="secondary-btn" id="resultStages">ステージ選択</button>
       <button class="secondary-btn" id="resultShop">探偵ショップ</button>
@@ -4160,6 +4181,7 @@
       resetGame(false, si + 1);
     };
     document.getElementById('resultStages').onclick = openStages;
+    bindShareButtons(totalScore);
     document.getElementById('retryBtn').onclick = resetGame;
     document.getElementById('resultShop').onclick = openShop;
     document.getElementById('exitBtn').onclick = () => {
@@ -4217,7 +4239,8 @@
         <li><b>目的</b>：ターゲットを尾行し、証拠写真${EV_TOTAL}枚のうち、ステージ1は3枚、ステージ2以降は4枚集めよう。</li>
         <li><b>ステージ</b>：全${STAGES.length}ステージ。クリアすると次が解放され、進むほど難しく報酬も高くなります。初めてクリアするとボーナスがもらえます。</li>
         <li><b>移動</b>：「戻る」「進む」を長押し。近いほど高得点ですが、居座ると警戒度が上がります。</li>
-        <li><b>撮影</b>：「写真」でファインダーを構えます。ちょうどいい距離でピントが中央に合うと自動でシャッター。もう一度押すとすぐ撮れます。移動中や警戒度が高いと手ブレし、構えている間は警戒度が少し上がります。ピンボケ×${BLUR_RATE}、通行人のかぶり×${PART_RATE}。「★今だ！★」の外は後ろ姿になり、証拠になりません。キスの場面でキスの前に撮ると-${EARLY_KISS_PENALTY}点で、そのチャンスは終わります。通行人に顔を隠されると、変装中でも失敗です。警戒度${THRILL_ALERT}以上で撮ると+20点。</li>
+        <li><b>撮影</b>：「写真」でファインダーを構えます。ちょうどいい距離でピントが中央に合うと自動でシャッター。もう一度押すとすぐ撮れます。移動中や警戒度が高いと手ブレし、構えている間は警戒度が少し上がります。ピンボケ×${BLUR_RATE}、通行人のかぶり×${PART_RATE}。「★今だ！★」の外は後ろ姿になり、証拠になりません。キスの場面でキスの前に撮ると-${EARLY_KISS_PENALTY}点で、そのチャンスは終わります。電話してるだけの写真は×${PHONE_RATE}です。通行人に顔を隠されると、変装中でも失敗です。警戒度${THRILL_ALERT}以上で撮ると+20点。</li>
+        <li><b>見つかる</b>：ターゲットに見つかるたび、結果の点数から${SPOT_PENALTY}点引かれます。</li>
         <li><b>予兆</b>：肩が動く、急に止まる、スマホを見るふりをする、のあとに振り向きます。先に隠れたり変装したりできます。</li>
         <li><b>場所との相性</b>：◎のアイテムはその場所に自然で、警戒度が下がりやすく+${FIT_BONUS}点。△は不自然で、見られると警戒度+${FIT_PENALTY}（ステージ2から）。</li>
         <li><b>街の出来事</b>：赤信号では距離が詰まるので「戻る」で調整。通行人のすぐそばにいると人混みに紛れ、見られても気づかれません。</li>
@@ -4400,14 +4423,51 @@
         ${p.backShot ? '<div>後ろ姿の写真は証拠になりません。</div>' : ''}
         ${p.coverRate < 1 ? `<div>新聞越しの撮影: ×${p.coverRate}</div>` : ''}
         ${p.hotel ? `<div>ホテル写真（1枚分×${p.hotelRate}）: ${p.total - p.setBonus}点${p.setBonus ? ` / 出入りセットボーナス: +${p.setBonus}点` : ''}</div>` : ''}
+        ${p.phoneRate && p.phoneRate < 1 ? `<div>電話だけの写真: ×${p.phoneRate}</div>` : ''}
         <div>合計: <b>${p.total}点</b>（目安: <b>${fmtMoney(p.price)}</b>）${p.sold ? ' <span class="badge-sold">売却済</span>' : ''}</div>
       </div>
       ${p.price > 0 && !state.paid ? '<div style="color:#94a3b8;font-size:12px">写真は結果画面でまとめて売れます。</div>' : ''}
+      <div class="share-row">
+        <button class="share-btn share-x" id="shareX" type="button">Xに投稿</button>
+        <button class="share-btn share-ig" id="shareIg" type="button">インスタに投稿</button>
+      </div>
       <button class="secondary-btn" id="makeCardBtn">SNS用カードを作成・保存</button>
     `;
+    bindShareButtons(p.total, p);
     document.getElementById('makeCardBtn').onclick = () => downloadSnsCard(p);
     openModal('photoModal');
     body.scrollTop = 0;
+  }
+
+  function shareMessage(score, photo) {
+    const stage = `ステージ${(state.stageIdx || 0) + 1}`;
+    const head = photo ? `激写！尾行探偵 ${photo.total}点「${photo.look}」` : `激写！尾行探偵 ${stage} ${score}点`;
+    return `${head}\n${GAME_URL}\n#激写尾行探偵`;
+  }
+  function copyShareText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
+    return Promise.reject();
+  }
+  function bindShareButtons(score, photo) {
+    const text = shareMessage(score, photo);
+    const x = document.getElementById('shareX');
+    const ig = document.getElementById('shareIg');
+    if (x) x.onclick = () => {
+      const url = 'https://twitter.com/intent/tweet?text=' + encodeURIComponent(text);
+      window.open(url, '_blank', 'noopener');
+      addLog('Xに投稿');
+    };
+    if (ig) ig.onclick = () => {
+      const openIg = () => window.open('https://www.instagram.com/', '_blank', 'noopener');
+      copyShareText(text).then(() => {
+        showToast('投稿文をコピーしました。インスタに貼り付けてください');
+        openIg();
+      }).catch(() => {
+        showToast(text);
+        openIg();
+      });
+      addLog('インスタに投稿');
+    };
   }
 
   function downloadSnsCard(p) {
