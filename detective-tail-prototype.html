@@ -305,6 +305,7 @@
     background: var(--panel2); border: 1px solid var(--border);
     color: var(--text); padding: 12px; border-radius: 10px;
     font-weight: 700; font-size: 14px; text-align: left; cursor: pointer;
+    text-decoration: none; display: block;
   }
   .primary-btn {
     background: var(--accent); color: #111; border: none;
@@ -364,6 +365,7 @@
   }
   .share-x { background: #111; border: 1px solid #475569; }
   .share-ig { background: linear-gradient(135deg, #f58529, #dd2a7b 55%, #8134af); }
+  .privacy-link { color: #94a3b8; font-size: 12px; text-align: center; }
 
   /* Compact controls on short screens (landscape, small previews) */
   @media (max-height: 460px) {
@@ -646,6 +648,7 @@
         <button class="secondary-btn" id="standbyHelp">遊び方</button>
         <button class="secondary-btn" id="standbyShop">ショップ</button>
       </div>
+      <a class="privacy-link" href="privacy.html">プライバシーポリシー</a>
     </div>
   </div>
 
@@ -707,6 +710,7 @@
           <button class="menu-item" id="openLog">操作ログ</button>
           <button class="menu-item" id="toggleSound">効果音：ON</button>
           <button class="menu-item" id="doRestart">最初から</button>
+          <a class="menu-item" href="privacy.html">プライバシーポリシー</a>
         </div>
       </div>
     </div>
@@ -904,6 +908,8 @@
   const PHONE_RATE = 0.4;     // a phone call alone is weak evidence
   const SPOT_PENALTY = 30;    // score lost each time the target spots the detective
   const GAME_URL = 'https://gekisha.momotool.net/';
+  // Set this to the AdSense publisher ID (ca-pub-...) after the account is approved.
+  const ADSENSE_CLIENT = '';
 
   // Places along the route and how naturally each cover fits there.
   const ZONES = {
@@ -1655,31 +1661,67 @@
   function needsAdForDisguise() {
     return freeDisguiseDate === todayStr();
   }
+  function loadAds() {
+    if (!ADSENSE_CLIENT || window.adBreak) return;
+    window.adsbygoogle = window.adsbygoogle || [];
+    window.adBreak = window.adConfig = o => { window.adsbygoogle.push(o); };
+    const s = document.createElement('script');
+    s.async = true;
+    s.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=' + encodeURIComponent(ADSENSE_CLIENT);
+    s.crossOrigin = 'anonymous';
+    s.dataset.adClient = ADSENSE_CLIENT;
+    s.onload = () => { window.adConfig({ preloadAdBreaks: 'on', sound: soundOn ? 'on' : 'off' }); };
+    document.head.appendChild(s);
+  }
+  // Until AdSense is connected, keep the prototype reward so local play still works.
+  function requestReward(name, onReward) {
+    if (!ADSENSE_CLIENT) { onReward(); return; }
+    if (!window.adBreak) { showToast('広告を読み込み中です。少し待ってからもう一度押してください'); loadAds(); return; }
+    let settled = false;
+    const finish = fn => { if (settled) return; settled = true; fn(); };
+    window.adBreak({
+      type: 'reward',
+      name,
+      beforeAd: () => { state.paused = true; },
+      afterAd: () => { state.paused = false; },
+      beforeReward: showAdFn => { showAdFn(); },
+      adDismissed: () => finish(() => showToast('広告を最後まで見ると受け取れます')),
+      adViewed: () => finish(onReward),
+      adBreakDone: info => {
+        const st = info && info.breakStatus;
+        if (!settled && st && st !== 'viewed' && st !== 'dismissed') {
+          finish(() => showToast('いま広告を表示できません'));
+        }
+      }
+    });
+  }
+  function grantDisguise(fromAd) {
+    state.disguisesLeft--;
+    leaveCover('解除');
+    if (!fromAd) {
+      freeDisguiseDate = todayStr();
+      safeSet(KEY_FREE_DATE, freeDisguiseDate);
+      addLog('変装使用（1日1回無料）');
+      showToast(`変装中！${DISGUISE_DUR}秒間バレない！`);
+    } else {
+      addLog(ADSENSE_CLIENT ? '広告視聴で変装使用' : '広告視聴（擬似）で変装使用');
+      showToast('AD視聴完了！変装発動！');
+    }
+    state.disguiseTimer = DISGUISE_DUR;
+    state.alert = 0;
+    state.stun = 0;
+    state.spotted = false;
+    syncView();
+    maybeActionHold();
+  }
   function useDisguise() {
     if (!canAct() || state.disguiseTimer > 0) return;
     if (state.tut) { showToast('変装は本番で使えるよ！', 1200); return; }
     if (state.burst && state.disguisesLeft > 0) endBurst();
     if (state.disguisesLeft > 0) state.aim = null;
     if (state.disguisesLeft <= 0) { showToast('今回の変装はもう使い切った！', 1400); return; }
-    state.disguisesLeft--;
-    leaveCover('解除');
-    if (!needsAdForDisguise()) {
-      freeDisguiseDate = todayStr();
-      safeSet(KEY_FREE_DATE, freeDisguiseDate);
-      state.disguiseTimer = DISGUISE_DUR;
-      state.alert = 0;
-      addLog('変装使用（1日1回無料）');
-      showToast(`変装中！${DISGUISE_DUR}秒間バレない！`);
-    } else {
-      addLog('広告視聴（擬似）で変装使用');
-      showToast('AD視聴完了！変装発動！');
-      state.disguiseTimer = DISGUISE_DUR;
-      state.alert = 0;
-    }
-    state.stun = 0;
-    state.spotted = false;
-    syncView();
-    maybeActionHold();
+    if (!needsAdForDisguise()) { grantDisguise(false); return; }
+    requestReward('disguise', () => grantDisguise(true));
   }
 
   // ===== Risk and reward by distance =====
@@ -4154,9 +4196,9 @@
     };
     pendingSale = sellAll ? { amount: finalSale, sell: () => sellPhotos(finalSale, 'まとめて売却') } : null;
     if (sellAll) sellAll.onclick = () => sellPhotos(finalSale, 'まとめて売却');
-    if (sellDouble) sellDouble.onclick = () => sellPhotos(finalSale * 2, 'AD2倍売却');
+    if (sellDouble) sellDouble.onclick = () => requestReward('sell-double', () => sellPhotos(finalSale * 2, 'AD2倍売却'));
     const revive = document.getElementById('reviveBtn');
-    if (revive) revive.onclick = () => {
+    if (revive) revive.onclick = () => requestReward('revive', () => {
       state.usedRevive = true;
       state.alert = 0;
       state.stun = 0;
@@ -4174,7 +4216,7 @@
       closeAllModals();
       updateHUD();
       showToast('警戒度リセット！続行！');
-    };
+    });
     const nextBtn = document.getElementById('nextBtn');
     if (nextBtn) nextBtn.onclick = () => {
       if (sellAll && !state.paid) sellPhotos(finalSale, 'まとめて売却');
@@ -4554,6 +4596,7 @@
   };
 
   // Start
+  loadAds();
   resetGame(false, latestStage());
   drawHero();
   showStandby('尾行して決定的瞬間を激写せよ！');
