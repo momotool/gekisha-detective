@@ -416,6 +416,16 @@
   .banner.info { border-color: #f472b6; color: #fbcfe8; font-size: 14px; }
   .banner i { position: absolute; left: 0; bottom: 0; height: 4px; background: #fde68a; }
   .tut-on .banner { top: auto; bottom: 58px; }
+  .hold-hint {
+    position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
+    display: none; z-index: 4; pointer-events: none;
+    background: rgba(15,23,42,0.92); border: 1px solid rgba(253,230,138,0.7);
+    color: #fde68a; padding: 5px 12px; border-radius: 99px;
+    font-size: 12px; font-weight: 800; white-space: nowrap;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.4);
+  }
+  .hold-hint.show { display: block; }
+  .tut-on .hold-hint { bottom: 8px; }
 
   .standby { background: radial-gradient(ellipse at 50% 35%, #24304f, #070a12 75%); gap: 8px; padding: 10px 16px; overflow-y: auto; justify-content: safe center; }
   #heroArt { width: 100%; max-width: 360px; flex: 0 1 auto; min-height: 70px; object-fit: contain; border-radius: 16px; border: 1px solid rgba(251,191,36,0.4); box-shadow: 0 10px 30px rgba(0,0,0,0.6); }
@@ -490,7 +500,10 @@
   .fit.bad { display: block; background: #b45309; color: #fff; }
   .item-btn.fit-good:not(.active) { border-color: rgba(74,222,128,0.7); }
   .item-btn.fit-bad:not(.active) { border-color: rgba(251,146,60,0.7); }
-  .banner.omen { background: #78350f; border-color: #fcd34d; color: #fffbeb; }
+  .banner.omen { background: #c2410c; border-color: #fef3c7; color: #fff; font-size: 20px; animation: omenPulse 0.4s infinite alternate; }
+  @keyframes omenPulse { from { filter: brightness(0.8); } to { filter: brightness(1.3); box-shadow: 0 0 18px #fbbf24; } }
+  .banner.back { background: #0f172a; border-color: #e2e8f0; color: #f8fafc; font-size: 18px; }
+  .banner.kisswait { background: #7f1d1d; border-color: #fecaca; color: #fff; font-size: 18px; }
   .banner.blend { background: #164e63; border-color: #67e8f9; color: #ecfeff; }
   .aiming .toast:not(.over) { opacity: 0; }
   .grade { display: inline-block; font-weight: 900; font-size: 10px; padding: 1px 5px; border-radius: 5px; background: #334155; color: #fff; }
@@ -609,6 +622,7 @@
     </div>
     <div class="lose-vignette" id="loseVignette"></div>
     <div class="banner" id="banner" role="status"><span id="bannerMain"></span><small id="bannerSub"></small><i id="bannerBar"></i></div>
+    <div class="hold-hint" id="holdHint">タップで続ける</div>
     <div class="flash" id="flash"></div>
     <div class="toast" id="toast"></div>
     <div class="tut-panel" id="tutPanel" aria-live="polite">
@@ -825,6 +839,10 @@
   const STUN_TIME = 2.5; // no photos right after being spotted
   const LOST_LIMIT = 5.0; // seconds
   const PHOTO_COOL = 2.0;
+  const PHOTO_HOLD = 1.9;   // readable pause after a shot (1.6-2.2s)
+  const ACTION_HOLD = 1.15; // brief pause after a safe action
+  const END_HOLD = 2.2;     // linger on the last moment before the result
+  const HOLD_TAP_ARM = 0.22;
   const DISGUISE_DUR = 8.0;
   const TOTAL_PROG = 100;
   const PROG_SPEED = 2.8;
@@ -949,11 +967,11 @@
       turn: 0.7, warn: 1.3, heard: 1.3, feint: 0, peak: 1.9, dmg: 0.6, calm: 1.4, pace: 0.7, lost: 8,
       crowd: 1.8, regen: 0.75, sway: 0.8, omen: 1.5, drift: 12, decoys: [1, 1] },
     { name: '夕暮れの商店街', desc: '人通りが多く、撮影を邪魔されやすい', theme: 'market',
-      turn: 1.08, warn: 0.95, heard: 0.95, peak: 1.2, dmg: 1.1, calm: 0.92, crowd: 0.45, ambush: 0.45, ramp: 0.1,
+      turn: 1.08, warn: 1.08, heard: 1.08, peak: 1.5, lost: 6.5, dmg: 1.1, calm: 0.92, crowd: 0.45, ambush: 0.45, ramp: 0.1,
       sway: 1.1, omen: 1.1, drift: 22, rate: 1.2, first: 800, clock: 17 * 60 + 40, hotel: ['#5b3426', '#c2410c', '#fb923c', '#ffedd5'],
       target: { coat: '#0d9488', dark: '#0f766e', pants: '#44403c', tie: '#f87171' }, partner: { coat: '#eab308', dark: '#a16207' } },
     { name: '雨のオフィス街', desc: '早歩きが多く、すぐ見失う。撮影のタイミングもずれる', theme: 'rain',
-      turn: 1.15, warn: 0.9, heard: 0.9, peak: 1.1, jitter: 0.4, feint: 0.2, dmg: 1.2, calm: 0.85, pace: 1.5, lost: 3.5,
+      turn: 1.15, warn: 0.9, heard: 0.9, peak: 1.1, jitter: 0.4, feint: 0.2, dmg: 1.2, calm: 0.85, pace: 1.5, lost: 4.5,
       crowd: 0.8, ambush: 0.35, regen: 1.1, ramp: 0.15, decoys: [1, 3],
       need: 4, sway: 1.2, omen: 1.0, drift: 24, rate: 1.4, first: 1200, clock: 20 * 60 + 30, hotel: ['#1e3a4c', '#0e7490', '#22d3ee', '#cffafe'],
       target: { coat: '#64748b', dark: '#334155', pants: '#1e293b', tie: '#dc2626' }, partner: { coat: '#38bdf8', dark: '#0369a1' } },
@@ -1135,7 +1153,14 @@
       hintShow: false,
       hintText: '',
       hotel: null,
-      rewardDoubled: false
+      rewardDoubled: false,
+      readHold: 0,
+      readHoldKind: '',
+      readHoldAge: 0,
+      readHoldSkip: false,
+      holdView: null,
+      pendingHeard: null,
+      pendingFinish: null
     };
     if (tut) {
       state.scenes = [];
@@ -1287,6 +1312,120 @@
   }
 
   const isPlaying = () => state.running && !state.paused;
+  const isHolding = () => !!(state && state.readHold > 0);
+  const canAct = () => isPlaying() && !isHolding();
+  const playerExposed = () => !state.hidingItem && state.disguiseTimer <= 0 && !blended() && !state.crowdSafe;
+  // Hide-now and being watched in the open must stay real-time.
+  function urgentRead() {
+    if (!state.running) return true;
+    if (state.disguiseTimer > 0) return false;
+    if (state.turnState === 'warn' && playerExposed()) return true;
+    if (state.turnState === 'look' && playerExposed()) return true;
+    if (state.turnState === 'omen' && playerExposed()) return true;
+    return false;
+  }
+  function setHoldHint(on) {
+    const el = document.getElementById('holdHint');
+    if (el) el.classList.toggle('show', !!on);
+  }
+  function startReadHold(kind, dur, view) {
+    if (!state.running) return;
+    if (kind !== 'end' && (state.readHoldKind === 'end' || state.pendingFinish)) return;
+    if (kind === 'action' && (state.readHold > 0 || urgentRead())) return;
+    state.readHold = dur;
+    state.readHoldKind = kind;
+    state.readHoldAge = 0;
+    state.readHoldSkip = false;
+    state.holdView = view || null;
+    moveDir = 0;
+    dragStartX = null;
+    lastBanner = '';
+    setHoldHint(true);
+    updateHUD();
+  }
+  function skipReadHold() {
+    if (!isHolding()) return;
+    if (state.readHoldAge < HOLD_TAP_ARM) return;
+    state.readHoldSkip = true;
+  }
+  function releaseHeardTurn() {
+    const p = state.pendingHeard;
+    state.pendingHeard = null;
+    if (!p || state.disguiseTimer > 0) return;
+    if (state.turnState === 'warn') {
+      state.feint = false;
+      state.heard = true;
+      state.turnTimer = Math.min(state.turnTimer, p.dur);
+    } else if (state.turnState !== 'look') {
+      startWarn(p.dur, false, true);
+      state.baited = p.baited;
+    } else return;
+    addLog(`シャッター音に反応（${state.turnTimer.toFixed(1)}秒後に振り向き）`);
+  }
+  function endReadHold() {
+    const kind = state.readHoldKind;
+    state.readHold = 0;
+    state.readHoldKind = '';
+    state.readHoldAge = 0;
+    state.readHoldSkip = false;
+    state.holdView = null;
+    lastBanner = '';
+    setHoldHint(false);
+    if (kind === 'photo') releaseHeardTurn();
+    if (kind === 'end' && state.pendingFinish) {
+      const p = state.pendingFinish;
+      state.pendingFinish = null;
+      finishGame(p.isWin, p.reason, p.quit);
+      return;
+    }
+    updateHUD();
+  }
+  function tickReadHold(dt) {
+    state.readHoldAge += dt;
+    if (state.readHoldSkip && state.readHoldAge >= HOLD_TAP_ARM) {
+      endReadHold();
+      return;
+    }
+    state.readHold -= dt;
+    if (state.readHold <= 0) endReadHold();
+    else updateHUD();
+  }
+  function maybeActionHold() {
+    if (!canAct() && !isHolding()) return;
+    if (isHolding() || state.pendingFinish || urgentRead()) return;
+    startReadHold('action', ACTION_HOLD, null);
+  }
+  function requestFinish(isWin, reason) {
+    if (!state.running || state.pendingFinish) return;
+    state.pendingHeard = null;
+    state.pendingFinish = { isWin, reason, quit: false };
+    startReadHold('end', END_HOLD, {
+      kind: isWin ? 'safe' : 'warn',
+      main: reason,
+      sub: isWin ? '依頼の結果を確認しよう' : '何が起きたか確認しよう'
+    });
+  }
+  function armHeardTurn(dur, baited) {
+    if (state.disguiseTimer > 0) return;
+    if (state.turnState === 'warn') {
+      state.feint = false;
+      state.heard = true;
+      state.turnTimer = Math.min(state.turnTimer, dur);
+      addLog(`シャッター音に反応（${state.turnTimer.toFixed(1)}秒後に振り向き）`);
+      return;
+    }
+    state.pendingHeard = { dur, baited };
+  }
+  function beginPhotoHold(main, sub, bad) {
+    if (photoResultUnsafe()) {
+      releaseHeardTurn();
+      return;
+    }
+    startReadHold('photo', PHOTO_HOLD, { kind: bad ? 'warn' : 'safe', main, sub });
+  }
+  function photoResultUnsafe() {
+    return playerExposed() && (state.turnState === 'warn' || state.turnState === 'look');
+  }
 
   // ===== Sound =====
   const KEY_SOUND = 'gekisha_sound_v1';
@@ -1401,7 +1540,7 @@
   }
 
   function toggleHide(id) {
-    if (!isPlaying()) return;
+    if (!canAct()) return;
     if (state.tut) {
       const step = TUT_STEPS[state.tut.step];
       if (step !== 'hide' && step !== 'hide2') {
@@ -1427,6 +1566,7 @@
     addLog(`隠れた: ${it.name}`);
     renderItems();
     syncView();
+    maybeActionHold();
   }
 
   // ===== Controls =====
@@ -1439,7 +1579,7 @@
   const cancelDefault = e => { if (e.cancelable) e.preventDefault(); };
 
   function bindHold(btn, dir) {
-    const start = (e) => { cancelDefault(e); if (isPlaying()) moveDir = dir; };
+    const start = (e) => { cancelDefault(e); if (canAct()) moveDir = dir; };
     const end = (e) => { if (moveDir === dir) { cancelDefault(e); moveDir = 0; } };
     btn.addEventListener(EV_DOWN, start, { passive: false });
     window.addEventListener(EV_UP, end, { passive: false });
@@ -1451,9 +1591,12 @@
   window.addEventListener('blur', () => { moveDir = 0; dragStartX = null; });
 
   const stageWrap = document.getElementById('stageWrap');
-  stageWrap.addEventListener(EV_DOWN, e => { dragStartX = pointX(e); });
+  stageWrap.addEventListener(EV_DOWN, e => {
+    if (isHolding()) { skipReadHold(); dragStartX = null; return; }
+    dragStartX = pointX(e);
+  });
   stageWrap.addEventListener(EV_MOVE, e => {
-    if (dragStartX === null || !isPlaying()) return;
+    if (dragStartX === null || !canAct()) return;
     const x = pointX(e);
     const dx = x - dragStartX;
     dragStartX = x;
@@ -1476,6 +1619,10 @@
       return;
     }
     if (!isPlaying()) return;
+    if (isHolding()) {
+      if ((c === 'Space' || c === 'Enter') && !e.repeat) { e.preventDefault(); skipReadHold(); }
+      return;
+    }
     const dir = keyDir(c);
     if (dir) { e.preventDefault(); moveDir = dir; return; }
     if (c === 'Space' || c === 'Enter') { e.preventDefault(); if (!e.repeat) takePhoto(); return; }
@@ -1498,7 +1645,7 @@
     return freeDisguiseDate === todayStr();
   }
   function useDisguise() {
-    if (!isPlaying() || state.disguiseTimer > 0) return;
+    if (!canAct() || state.disguiseTimer > 0) return;
     if (state.tut) { showToast('変装は本番で使えるよ！', 1200); return; }
     if (state.burst && state.disguisesLeft > 0) endBurst();
     if (state.disguisesLeft > 0) state.aim = null;
@@ -1521,6 +1668,7 @@
     state.stun = 0;
     state.spotted = false;
     syncView();
+    maybeActionHold();
   }
 
   // ===== Risk and reward by distance =====
@@ -1618,9 +1766,13 @@
     a.glasses = glasses;
     const b = sameClothes ? { ...partnerLook() } : { ...partnerLook(), coat: c2[0], dark: c2[1], longHair: !partnerLook().hat && Math.random() < 0.6 };
     if (!redHair) {
-      b.hair = pick(['#111827', '#facc15', '#e5e7eb']);
+      b.hair = pick(['#14110f', '#3b2416', '#d6d3d1']);
       b.longHair = Math.random() < 0.6;
+      if (b.hat === 'cap') { b.hatCol = pick(['#1f2937', '#334155', '#f8fafc', '#1e3a8a']); }
     }
+    a.style = a.longHair ? 'long' : (a.female ? 'bob' : 'short');
+    b.style = b.longHair ? 'long' : 'short';
+    if (!a.longHair) a.longHair = false;
     return { real, bag, a, b, shot: false };
   }
   function buildLineup() {
@@ -1878,7 +2030,7 @@
   }
 
   function takePhoto() {
-    if (!isPlaying() || state.burst) return;
+    if (!canAct() || state.burst) return;
     if (state.aim) {
       // A second press shoots at once; ignore an accidental double tap.
       if (state.aim.t > 0.2 && !state.tut) fire(false);
@@ -2078,18 +2230,25 @@
     };
     photos.push(photo);
 
+    const holdMs = Math.round(PHOTO_HOLD * 1000) + 500;
     if (wrong) {
       addLog(`人違い撮影: -${WRONG_PENALTY}点`);
-      showToast(`【減点】-${WRONG_PENALTY}点！ ${caption}`, 2200);
+      showToast(`【減点】-${WRONG_PENALTY}点！ ${caption}`, Math.max(2200, holdMs));
       state.activeScene.state = 'done';
       state.activeScene = null;
       updateHUD();
+      beginPhotoHold(`【減点】-${WRONG_PENALTY}点！`, caption, true);
       return;
     }
     addLog(`撮影: ${total}点 (T:${timingScore} F:${faceScore} D:${distScore} 変:${disguiseBonus} ス:${thrillBonus}${setBonus ? ' セット:' + setBonus : ''}) ${caption}`);
-    showToast(setBonus ? `【セットボーナス+${setBonus}】${total}点！ ${caption}` : `【${grade}・${look}】${burstCount > 1 ? `${burstCount}連写のベスト ` : ''}${total}点！ ${caption}`, 2400);
+    const scoreLine = setBonus ? `【セットボーナス+${setBonus}】${total}点！` : `【${grade}・${look}】${burstCount > 1 ? `${burstCount}連写のベスト ` : ''}${total}点！`;
+    showToast(`${scoreLine} ${caption}`, Math.max(2400, holdMs));
 
-    if (retry) { updateHUD(); return; }
+    if (retry) {
+      updateHUD();
+      beginPhotoHold(scoreLine, caption, true);
+      return;
+    }
 
     // One shot per scene. The shutter sound makes the target turn around.
     if (isScene) {
@@ -2105,17 +2264,11 @@
     } else if (state.disguiseTimer <= 0) {
       const dur = lerp(1.5, 0.95, closeness()) * S().heard + 0.15 * gear('silent');
       state.again = false;
-      if (state.turnState === 'warn') {
-        state.feint = false;
-        state.heard = true;
-        state.turnTimer = Math.min(state.turnTimer, dur);
-      } else {
-        startWarn(dur, false, true);
-        state.baited = !isEvidence; // turns provoked by a wasted shot earn no dodge bonus
-      }
-      addLog(`シャッター音に反応（${state.turnTimer.toFixed(1)}秒後に振り向き）`);
+      // Hold first so the score can be read; the hide window starts after.
+      armHeardTurn(dur, !isEvidence); // turns provoked by a wasted shot earn no dodge bonus
     }
     updateHUD();
+    beginPhotoHold(scoreLine, caption, !isEvidence || total <= 0);
   }
 
   // ===== Interactive tutorial =====
@@ -2286,6 +2439,10 @@
   }
 
   function update(dt) {
+    if (state.readHold > 0) {
+      tickReadHold(dt);
+      return;
+    }
     state.time += dt;
     if (state.tut) {
       updateTutorial(dt);
@@ -2377,7 +2534,7 @@
     if (state.signal) {
       state.signal.t -= dt;
       if (!state.hidingItem) state.dist = Math.max(25, state.dist - S().drift * dt);
-      if (state.signal.t <= 0) { state.signal = null; state.green = 1.5; addLog('青信号'); }
+      if (state.signal.t <= 0) { state.signal = null; state.green = 1.5; addLog('青信号'); maybeActionHold(); }
     } else if (state.turnState === 'idle' && !state.activeScene && !state.hidingItem && !state.hotel && !state.aim) {
       const sg = state.signals.find(x => !x.done && state.prog >= x.at);
       if (sg) {
@@ -2389,6 +2546,7 @@
       }
     }
     if (state.green > 0) state.green -= dt;
+    if (state.readHold > 0) { updateHUD(); return; }
 
     if (!isTooFar && !state.hotel && !state.signal) {
       state.prog += dt * PROG_SPEED;
@@ -2403,7 +2561,7 @@
     if (isTooFar) {
       state.lostTimer += dt;
       if (state.lostTimer >= S().lost) {
-        return finishGame(false, '対象を見失った…');
+        return requestFinish(false, '対象を見失った…');
       }
     } else {
       state.lostTimer = Math.max(0, state.lostTimer - dt * 2);
@@ -2452,6 +2610,7 @@
           sfx.relief();
           addLog('通行人に紛れてやり過ごした');
           showToast('通行人に紛れてやり過ごした！', 1400);
+          maybeActionHold();
         } else if (state.hidingItem && state.disguiseTimer <= 0 && fit < 0) {
           state.alert += FIT_PENALTY;
           addLog(`${ZONES[zoneId()].name}で${currentItem().name}は不自然 警戒+${FIT_PENALTY}`);
@@ -2465,7 +2624,10 @@
             const what = state.closeCall ? 'ギリギリ回避' : fit > 0 ? '自然に紛れた' : '自販機で回避';
             addLog(`${what} +${gain}点`);
             showToast(`${state.closeCall ? 'ギリギリセーフ…！' : fit > 0 ? '景色に溶け込んだ！' : 'うまくやり過ごした！'} +${gain}点`, 1200);
+          } else if (state.hidingItem) {
+            showToast('うまくやり過ごした！', 1200);
           }
+          if (state.hidingItem) maybeActionHold();
         }
       }
     } else if (state.turnState === 'look' && state.turnTimer <= 0) {
@@ -2481,6 +2643,7 @@
       if (!state.spotted) getSpotted(0.65, 'まだ見られてる！');
       state.alert += dt * 3;
     }
+    if (state.readHold > 0) { updateHUD(); return; }
 
     state.alert = Math.max(0, Math.min(100, state.alert));
 
@@ -2510,7 +2673,7 @@
     }
     state.shake = Math.max(0, state.shake - dt);
     if (state.alert >= 100) {
-      return finishGame(false, 'バレてしまった…！');
+      return requestFinish(false, 'バレてしまった…！');
     }
 
     // Scenes
@@ -2579,8 +2742,9 @@
     if (state.prog >= TOTAL_PROG || (state.hotel && state.hotel.phase === 'done')) {
       state.prog = TOTAL_PROG;
       const evCount = evidenceCount();
-      if (evCount >= S().need) finishGame(true, '依頼完了！');
-      else finishGame(false, `証拠写真不足（${evCount}/${S().need}枚）`);
+      if (evCount >= S().need) requestFinish(true, '依頼完了！');
+      else requestFinish(false, `証拠写真不足（${evCount}/${S().need}枚）`);
+      return;
     }
 
     updateHUD();
@@ -2597,6 +2761,7 @@
       document.getElementById('btnPhoto').classList.remove('tut-focus');
     }
     document.getElementById('btnPause').disabled = !state.running;
+    setHoldHint(state.running && state.readHold > 0);
     document.getElementById('btnQuit').disabled = !state.running;
     document.getElementById('hudDist').textContent = Math.round(state.dist);
     const ev = evidenceCount();
@@ -2651,7 +2816,11 @@
     let kind = '', main = '', sub = '', pct = 0;
     const exposed = !state.hidingItem && state.disguiseTimer <= 0;
     if (state.running) {
-      if (state.turnState === 'omen' && state.disguiseTimer <= 0) {
+      if (state.readHold > 0 && state.holdView) {
+        kind = state.holdView.kind || 'info';
+        main = state.holdView.main;
+        sub = state.holdView.sub || '';
+      } else if (state.turnState === 'omen' && state.disguiseTimer <= 0) {
         kind = 'omen'; [main, sub] = OMENS[state.omen];
         if (!exposed) sub = 'このまま様子を見よう';
       } else if (state.turnState === 'warn' && state.disguiseTimer <= 0) {
@@ -2665,6 +2834,10 @@
         main = state.spotted ? '誰だ！？ 見つかった！' : '…気のせいか？';
         sub = h && h.phase === 'glance' ? 'このあと撮影できる' : state.spotted ? 'しばらく撮影できない' : 'うまくやり過ごした';
         if (state.crowdSafe) { kind = 'blend'; sub = '通行人に紛れてやり過ごした'; }
+      } else if (sc && sc.type === 'kiss' && sc.timer < sc.peakStart) {
+        kind = 'kisswait'; main = 'キス前は減点'; sub = '顔が合ってから撮ろう';
+      } else if (sc && showsBack(sc)) {
+        kind = 'back'; main = '今は背面'; sub = '振り向くまで待とう';
       } else if (state.aim && sc) {
         const a = state.aim;
         kind = a.lock > 0 ? 'safe' : 'event';
@@ -2699,7 +2872,12 @@
       } else if (state.pace !== 0 && !h && !state.hidingItem) {
         kind = 'event'; main = state.pace > 0 ? 'ターゲットが早歩き！' : 'ターゲットがゆっくり…';
       }
-      if (state.tut) sub = '';
+      if (state.tut && !(state.readHold > 0)) sub = '';
+      if (state.readHold > 0) {
+        kind = kind || 'info';
+        if (!main) { main = '確認しよう'; sub = ''; }
+        sub = sub ? `${sub}　タップで続ける` : 'タップで続ける';
+      }
     }
     const key = kind + main + sub;
     if (key !== lastBanner) {
@@ -2771,23 +2949,26 @@
   }
   function shadow(rx) { oval(0, 0, rx, 3.5, 'rgba(0,0,0,0.4)', 0); }
 
+  // Skin tones and black or dark-brown hair typical of a Japanese street.
   const LOOKS = {
-    detective: { skin: '#f6c99f', hair: '#3b2416', coat: '#d99a3d', dark: '#a86a22', pants: '#3f3a4a', shoes: '#2a1a10', hat: 'fedora', hatCol: '#7a4a24', band: '#2a1a10', long: true },
-    disguise: { skin: '#f6c99f', hair: '#3b2416', coat: '#a855f7', dark: '#7e22ce', pants: '#e5e7eb', shoes: '#f43f5e', hat: 'beret', hatCol: '#facc15', glasses: true, mustache: true, long: true },
-    target: { skin: '#eab48a', hair: '#111827', coat: '#3b82f6', dark: '#1d4ed8', pants: '#1e3a8a', shoes: '#111827', suit: true, glasses: true, tie: '#fbbf24' },
-    targetF: { skin: '#f3c9a8', hair: '#111827', coat: '#3b82f6', dark: '#1d4ed8', pants: '#1e3a8a', shoes: '#111827', suit: true, glasses: true, tie: '#fbbf24', longHair: true, female: true },
-    partnerM: { skin: '#d9a074', hair: '#c2410c', coat: '#ec4899', dark: '#be185d', pants: '#312e81', shoes: '#831843', hat: 'cap', hatCol: '#9a3412' },
-    partner: { skin: '#f8d0b0', hair: '#c2410c', coat: '#ec4899', dark: '#be185d', pants: '#312e81', shoes: '#831843', longHair: true, long: true },
-    partner2: { skin: '#d9a074', hair: '#9ca3af', coat: '#14b8a6', dark: '#0f766e', pants: '#334155', shoes: '#111827', hat: 'cap', hatCol: '#334155', mustache: true },
-    passerby: { skin: '#e8b894', hair: '#4b5563', coat: '#94a3b8', dark: '#64748b', pants: '#475569', shoes: '#1f2937', suit: true, bald: true, wide: 3 }
+    detective: { skin: '#f3c9a4', hair: '#1c1410', coat: '#c9a26b', dark: '#9a7544', pants: '#3b3540', shoes: '#2a1a10', hat: 'fedora', hatCol: '#5b3a22', band: '#2a1a10', long: true, style: 'messy' },
+    disguise: { skin: '#f3c9a4', hair: '#1c1410', coat: '#9b8ec4', dark: '#6d5f9a', pants: '#d6d3d1', shoes: '#44403c', hat: 'bucket', hatCol: '#e7e5e4', glasses: true, mustache: true, long: true, style: 'messy' },
+    target: { skin: '#ecc39c', hair: '#14110f', coat: '#2f3b52', dark: '#1f2937', pants: '#232b3b', shoes: '#111827', suit: true, glasses: true, tie: '#7f1d1d', style: 'short' },
+    targetF: { skin: '#f6d3b4', hair: '#14110f', coat: '#2f3b52', dark: '#1f2937', pants: '#232b3b', shoes: '#111827', jacket: true, glasses: true, longHair: true, female: true, style: 'long', skirt: '#232b3b' },
+    partnerM: { skin: '#e3b48c', hair: '#dc2626', coat: '#3f3f46', dark: '#27272a', pants: '#1f2937', shoes: '#f8fafc', hat: 'cap', hatCol: '#dc2626', style: 'short' },
+    partner: { skin: '#f8d3b6', hair: '#dc2626', coat: '#f5e6d3', dark: '#d6bfa6', pants: '#44403c', shoes: '#7c2d12', longHair: true, female: true, style: 'long', long: true, skirt: '#44403c' },
+    partner2: { skin: '#dcae86', hair: '#3f3f46', coat: '#1f2937', dark: '#111827', pants: '#1f2937', shoes: '#111827', style: 'short', jacket: true },
+    passerby: { skin: '#e6bd97', hair: '#4b5563', coat: '#6b7280', dark: '#4b5563', pants: '#374151', shoes: '#1f2937', suit: true, tie: '#1e3a8a', bald: true, wide: 3, style: 'short' }
   };
 
   const PASSERS = [
     { say: 'おじさん邪魔！！', looks: [LOOKS.passerby] },
-    { say: 'お兄さんどいて！！', looks: [{ skin: '#f1c7a3', hair: '#a16207', coat: '#16a34a', dark: '#166534', pants: '#1e3a8a', shoes: '#f8fafc', hat: 'cap', hatCol: '#ef4444' }] },
-    { say: 'お姉さん邪魔！！', looks: [{ skin: '#f8d5b8', hair: '#1f2937', coat: '#e5e7eb', dark: '#9ca3af', pants: '#7c2d12', shoes: '#111827', longHair: true, long: true }] },
-    { say: 'カップルが通った！！', looks: [{ skin: '#f8d0b0', hair: '#facc15', coat: '#8b5cf6', dark: '#6d28d9', pants: '#f1f5f9', shoes: '#4c1d95', longHair: true, hat: 'beret', hatCol: '#f8fafc' }, { skin: '#d9a074', hair: '#292524', coat: '#0ea5e9', dark: '#0369a1', pants: '#d6d3d1', shoes: '#78350f' }] },
-    { say: 'おばあさん、ゆっくり！！', speed: 55, looks: [{ skin: '#f0c8a8', hair: '#d1d5db', coat: '#a8557a', dark: '#7e3a5a', pants: '#57534e', shoes: '#292524', wide: 2 }] }
+    { say: 'お兄さんどいて！！', looks: [{ skin: '#f0c49e', hair: '#1c1410', coat: '#374151', dark: '#1f2937', pants: '#1e3a8a', shoes: '#f8fafc', style: 'short', hood: true }] },
+    { say: 'お姉さん邪魔！！', looks: [{ skin: '#f8d8bc', hair: '#1c1410', coat: '#e7d3c1', dark: '#c4a68c', pants: '#44403c', shoes: '#292524', longHair: true, female: true, style: 'bob', long: true, skirt: '#44403c', bag: true }] },
+    { say: 'カップルが通った！！', looks: [{ skin: '#f8d3b6', hair: '#3b2416', coat: '#fbcfe8', dark: '#f9a8d4', pants: '#44403c', shoes: '#831843', longHair: true, female: true, style: 'long', skirt: '#44403c' }, { skin: '#e3b48c', hair: '#14110f', coat: '#1e3a8a', dark: '#1e40af', pants: '#334155', shoes: '#f8fafc', style: 'short', hood: true }] },
+    { say: 'おばあさん、ゆっくり！！', speed: 55, looks: [{ skin: '#ecc9a8', hair: '#d6d3d1', coat: '#8b6f8f', dark: '#6b5270', pants: '#57534e', shoes: '#292524', wide: 2, female: true, style: 'bob', long: true }] },
+    { say: '学生さん、どいて！！', looks: [{ skin: '#f3cba8', hair: '#14110f', coat: '#1e293b', dark: '#0f172a', pants: '#1e293b', shoes: '#111827', style: 'short', gakuran: true }] },
+    { say: 'サラリーマンが通った！！', looks: [{ skin: '#e8bd96', hair: '#14110f', coat: '#334155', dark: '#1e293b', pants: '#1e293b', shoes: '#111827', suit: true, tie: '#334155', style: 'short' }] }
   ];
   let lastPasser = -1;
   function nextPasser() {
@@ -2809,57 +2990,154 @@
   const targetLook = () => S().lookT;
   const partnerLook = () => S().lookP;
 
+  // A softer, slightly narrower face with a small nose, read as Japanese at game size.
+  function facePath(y) {
+    ctx.beginPath();
+    ctx.moveTo(-10.5, y - 2);
+    ctx.bezierCurveTo(-11.5, y - 12, -6, y - 14.5, 0, y - 14.5);
+    ctx.bezierCurveTo(7, y - 14.5, 11.5, y - 10, 11.2, y - 1);
+    ctx.bezierCurveTo(11, y + 6, 7.5, y + 12.5, 1.5, y + 13.2);
+    ctx.bezierCurveTo(-5, y + 13.5, -10.5, y + 8, -10.5, y - 2);
+    ctx.closePath();
+  }
+  function drawHairBack(L, y) {
+    if (L.style === 'long') {
+      // Long hair falls behind the head and down the back, leaving the face open.
+      ctx.beginPath();
+      ctx.moveTo(-3, y - 13);
+      ctx.quadraticCurveTo(-16, y - 10, -15.5, y + 4);
+      ctx.quadraticCurveTo(-17, y + 20, -11, y + 32);
+      ctx.quadraticCurveTo(-5, y + 36, 1, y + 30);
+      ctx.quadraticCurveTo(-7, y + 18, -4, y + 4);
+      ctx.quadraticCurveTo(-1, y - 6, -3, y - 13);
+      ctx.closePath(); shape(L.hair, 1.3);
+    } else if (L.style === 'bob') {
+      ctx.beginPath();
+      ctx.moveTo(-4, y - 12);
+      ctx.quadraticCurveTo(-15, y - 6, -13.5, y + 6);
+      ctx.quadraticCurveTo(-13, y + 14, -8, y + 16);
+      ctx.quadraticCurveTo(-3, y + 14, -2, y + 4);
+      ctx.quadraticCurveTo(-1, y - 6, -4, y - 12);
+      ctx.closePath(); shape(L.hair, 1.3);
+    }
+  }
+  function drawHairSide(L, y) {
+    if (L.style !== 'long' && L.style !== 'bob') return;
+    const tip = L.style === 'long' ? y + 28 : y + 14;
+    ctx.beginPath();
+    ctx.moveTo(-9.5, y - 1);
+    ctx.quadraticCurveTo(-14.5, y + 8, -11, tip);
+    ctx.quadraticCurveTo(-6.5, tip - 4, -6, y + 6);
+    ctx.quadraticCurveTo(-6.5, y + 1, -8, y - 2);
+    ctx.closePath(); shape(L.hair, 1.1);
+  }
+  function drawHairFront(L, y) {
+    ctx.beginPath();
+    if (L.bald) {
+      ctx.moveTo(-10.5, y + 2); ctx.quadraticCurveTo(-12.5, y - 7, -7, y - 8); ctx.lineTo(-5, y + 2);
+      ctx.closePath(); shape(L.hair, 1.2);
+      return;
+    }
+    if (L.style === 'messy') {
+      ctx.moveTo(-10.5, y + 1);
+      ctx.bezierCurveTo(-13, y - 12, -4, y - 17, 2, y - 15.5);
+      ctx.lineTo(0, y - 12); ctx.lineTo(4, y - 15); ctx.lineTo(4.5, y - 11); ctx.lineTo(8, y - 13.5);
+      ctx.quadraticCurveTo(12, y - 9, 11, y - 4);
+      ctx.quadraticCurveTo(6, y - 6, 3, y - 8); ctx.quadraticCurveTo(-2, y - 5, -6, y - 3);
+      ctx.lineTo(-7, y + 2);
+    } else if (L.style === 'long' || L.style === 'bob') {
+      ctx.moveTo(-10.5, y + 3);
+      ctx.bezierCurveTo(-13, y - 12, -5, y - 16.5, 1, y - 15.5);
+      ctx.bezierCurveTo(8, y - 15.5, 12.5, y - 10, 11.5, y - 3);
+      ctx.quadraticCurveTo(9, y - 6, 6.5, y - 9);
+      ctx.quadraticCurveTo(4, y - 5.5, 1, y - 6.5);
+      ctx.quadraticCurveTo(-3, y - 4, -6.5, y - 2.5);
+      ctx.lineTo(-7.5, y + 4);
+    } else {
+      ctx.moveTo(-10.5, y + 2);
+      ctx.bezierCurveTo(-13, y - 11, -5, y - 16, 1, y - 15);
+      ctx.bezierCurveTo(8, y - 15, 12, y - 10, 11.5, y - 4);
+      ctx.quadraticCurveTo(8, y - 7, 5, y - 8.5);
+      ctx.quadraticCurveTo(1, y - 6, -3, y - 6.5);
+      ctx.quadraticCurveTo(-6, y - 4, -7.5, y - 1);
+      ctx.lineTo(-8, y + 3);
+    }
+    ctx.closePath(); shape(L.hair, 1.3);
+    // soft shine
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(-6, y - 11); ctx.quadraticCurveTo(-1, y - 13.5, 4, y - 12); ctx.stroke();
+  }
   function drawHead(L) {
     const y = -72;
     if (L.back) {
-      oval(-12, y + 2, 2.6, 3.4, L.skin, 1.2); oval(12, y + 2, 2.6, 3.4, L.skin, 1.2);
-      oval(0, y, 12, 13, L.skin);
-      if (L.longHair) rrect(-13, y - 13, 26, 34, 11, L.hair, 1.4);
-      else { ctx.beginPath(); ctx.ellipse(0, y - 2, 12.8, 12, 0, Math.PI * 0.92, Math.PI * 2.08); ctx.quadraticCurveTo(0, y + 16, -12.4, y + 1); ctx.closePath(); shape(L.hair, 1.4); }
-      line(-4, y - 8, -5, y + 4, 'rgba(255,255,255,0.15)', 1.5);
+      oval(-10.5, y + 1, 2.2, 3, L.skin, 1.1); oval(10.5, y + 1, 2.2, 3, L.skin, 1.1);
+      facePath(y); shape(L.skin, 1.5);
+      if (L.style === 'long') {
+        ctx.beginPath(); ctx.moveTo(-11, y - 8); ctx.quadraticCurveTo(-14, y + 12, -11, y + 24);
+        ctx.quadraticCurveTo(0, y + 29, 11, y + 24); ctx.quadraticCurveTo(14, y + 12, 11, y - 8);
+        ctx.quadraticCurveTo(0, y - 18, -11, y - 8); ctx.closePath(); shape(L.hair, 1.3);
+      } else if (L.style === 'bob') {
+        ctx.beginPath(); ctx.moveTo(-11, y - 6); ctx.quadraticCurveTo(-13, y + 6, -10, y + 12);
+        ctx.quadraticCurveTo(0, y + 16, 10, y + 12); ctx.quadraticCurveTo(13, y + 6, 11, y - 6);
+        ctx.quadraticCurveTo(0, y - 17, -11, y - 6); ctx.closePath(); shape(L.hair, 1.3);
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(-11, y + 1);
+        ctx.bezierCurveTo(-13, y - 12, -5, y - 16, 0, y - 15.5);
+        ctx.bezierCurveTo(6, y - 16, 13, y - 11, 11.2, y + 1);
+        ctx.quadraticCurveTo(6, y + 5, 0, y + 4.5);
+        ctx.quadraticCurveTo(-6, y + 5, -11, y + 1);
+        ctx.closePath(); shape(L.hair, 1.3);
+      }
+      line(-3, y - 9, -4, y + 2, 'rgba(255,255,255,0.14)', 1.4);
+      if (L.hat === 'cap') { ctx.beginPath(); ctx.arc(0, y - 7, 12, Math.PI, 0); ctx.closePath(); shape(L.hatCol); rrect(-16, y - 9, 10, 3.5, 1.5, L.hatCol, 1.1); }
+      if (L.hat === 'fedora') { oval(0, y - 9, 17, 3, L.hatCol); poly([-9, y - 9, -7, y - 20, 7, y - 20, 9, y - 9], L.hatCol); }
+      if (L.hat === 'bucket') { poly([-11, y - 8, -9, y - 18, 9, y - 18, 11, y - 8], L.hatCol); oval(0, y - 8, 15, 3, L.hatCol); }
       return;
     }
-    if (L.longHair) rrect(-14, y - 8, 16, 30, 7, L.hair);
-    oval(0, y, 12, 13, L.skin);
-    // hair
-    ctx.beginPath();
-    if (L.bald) {
-      ctx.moveTo(-12, y + 4); ctx.quadraticCurveTo(-14, y - 6, -8, y - 7); ctx.lineTo(-6, y + 3);
-    } else {
-      ctx.moveTo(-11, y + 5);
-      ctx.bezierCurveTo(-17, y - 18, 12, y - 20, 12.5, y - 5);
-      ctx.quadraticCurveTo(6, y - 6, 2, y - 9);
-      ctx.quadraticCurveTo(-2, y - 4, -5, y - 3);
-      ctx.lineTo(-6, y + 5);
-    }
-    ctx.closePath(); shape(L.hair, 1.4);
-    oval(-4, y + 2, 2.6, 3.2, L.skin, 1.2);
-    // face
-    oval(12, y + 2.5, 2.6, 2.4, L.skin, 0);
+    drawHairBack(L, y);
+    oval(-10.5, y + 1.5, 2.2, 3, L.skin, 1.1);
+    facePath(y); shape(L.skin, 1.5);
+    // cheek blush
+    if (L.female) { ctx.globalAlpha = 0.35; oval(6.5, y + 4.5, 2.6, 1.5, '#f9a8a8', 0); ctx.globalAlpha = 1; }
+    drawHairFront(L, y);
+    drawHairSide(L, y);
+    // eye: narrow almond, dark iris
+    const ex = 5.2, ey = y - 0.5;
     if (L.glasses) {
-      line(-3, y - 2, 4, y - 2, OUTLINE, 1.5);
-      rrect(2, y - 4.5, 11, 6, 2.5, '#0f172a', 1);
-      line(5, y - 3, 7, y - 3, L.angry ? '#f87171' : '#94a3b8', L.angry ? 2 : 1.2);
-      if (L.angry) line(2, y - 8, 11, y - 5, OUTLINE, 2.2);
+      line(-2, y - 1.5, 1.5, y - 1.5, OUTLINE, 1.3);
+      rrect(1.5, y - 4.2, 10.5, 5.6, 2.2, '#0b1220', 1);
+      line(4.5, y - 2.6, 7, y - 2.6, L.angry ? '#f87171' : 'rgba(226,232,240,0.7)', 1.1);
+      if (L.angry) line(2, y - 7.5, 11, y - 5, OUTLINE, 2);
     } else {
-      oval(6.5, y - 1, 1.7, 2.3, OUTLINE, 0);
-      if (L.angry) line(3, y - 7, 10, y - 4, OUTLINE, 2);
-      else line(4, y - 5.5, 9, y - 5.5, L.hair === '#9ca3af' ? '#6b7280' : '#3b2416', 1.6);
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.ellipse(ex, ey, L.female ? 2.6 : 2.3, L.female ? 3.1 : 2.7, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#1f1612';
+      ctx.beginPath(); ctx.ellipse(ex + 0.4, ey + 0.2, 1.5, L.female ? 2.3 : 2, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ex + 0.9, ey - 0.9, 0.6, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = OUTLINE; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(ex - 2.6, ey - 1.6); ctx.quadraticCurveTo(ex, ey - (L.female ? 4.2 : 3.6), ex + 2.8, ey - 1.2); ctx.stroke();
+      if (L.female) line(ex + 2.4, ey - 2.4, ex + 3.6, ey - 3.4, OUTLINE, 1);
+      // brow
+      if (L.angry) line(ex - 2.5, ey - 6.5, ex + 3, ey - 4.5, OUTLINE, 1.8);
+      else line(ex - 2, ey - 5.8, ex + 2.8, ey - 5.4, L.hair === '#d6d3d1' || L.hair === '#4b5563' ? '#6b7280' : '#2a1d16', 1.3);
     }
-    if (L.mustache) oval(8.5, y + 6, 5, 2.2, L.hat === 'cap' ? '#6b7280' : '#2a1a10', 0);
-    else if (L.angry) oval(7.5, y + 7.5, 2.6, 2.2, '#7f1d1d', 1);
-    else line(6, y + 7.5, 9.5, y + 7, '#8a4b32', 1.4);
+    // small nose and mouth
+    line(10.6, y + 2.2, 11.6, y + 3.4, '#c98f6b', 1.1);
+    if (L.mustache) { ctx.beginPath(); ctx.moveTo(5, y + 6.5); ctx.quadraticCurveTo(8.5, y + 4.5, 12, y + 6.5); ctx.quadraticCurveTo(8.5, y + 8.5, 5, y + 6.5); shape('#2a1a10', 0.8); }
+    else if (L.angry) oval(7.8, y + 7.8, 2.2, 1.8, '#7f1d1d', 1);
+    else { ctx.strokeStyle = '#a8574a'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(6.2, y + 7.6); ctx.quadraticCurveTo(8, y + 8.6, 9.8, y + 7.4); ctx.stroke(); }
     // hats
     if (L.hat === 'fedora') {
-      poly([-11, y - 8, -8, y - 21, 0, y - 18, 7, y - 21, 11, y - 8], L.hatCol);
-      poly([-10.5, y - 9, -9.8, y - 13, 9.8, y - 13, 10.8, y - 9], L.band, 0);
-      oval(1, y - 8.5, 18, 3.2, L.hatCol);
-    } else if (L.hat === 'beret') {
-      oval(-1, y - 12, 15, 7, L.hatCol);
-      oval(-1, y - 19.5, 2, 2, L.hatCol, 1.2);
+      poly([-10, y - 9, -7.5, y - 21, 0, y - 18.5, 6.5, y - 21, 10, y - 9], L.hatCol);
+      poly([-9.5, y - 10, -9, y - 13.5, 9, y - 13.5, 9.8, y - 10], L.band, 0);
+      oval(0.5, y - 9, 17, 3, L.hatCol);
+    } else if (L.hat === 'bucket') {
+      poly([-10.5, y - 8, -8.5, y - 18, 8.5, y - 18, 10.5, y - 8], L.hatCol);
+      oval(0, y - 8, 15.5, 3.2, L.hatCol);
     } else if (L.hat === 'cap') {
-      ctx.beginPath(); ctx.arc(0, y - 6, 12.5, Math.PI, 0); ctx.closePath(); shape(L.hatCol);
-      rrect(4, y - 8.5, 14, 4, 2, L.hatCol, 1.2);
+      ctx.beginPath(); ctx.arc(0, y - 6.5, 12, Math.PI, 0); ctx.closePath(); shape(L.hatCol);
+      rrect(3, y - 8.5, 14, 3.8, 1.8, L.hatCol, 1.1);
     }
   }
 
@@ -2874,37 +3152,56 @@
     ctx.translate(x, y); ctx.scale(s * dir, s);
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     shadow(15 + wd);
-    // legs
-    [[-4, -sw, L.shoes], [4, sw, L.shoes]].forEach(([lx, k]) => {
-      const fx = lx + k * 9, fy = -4 - Math.max(0, k) * 3;
-      limb(lx, -28, fx, fy, L.pants, 7);
-      rrect(fx - 4.5, fy - 2, 12, 6, 3, L.shoes, 1.3);
+    // legs: slightly slimmer, with a skirt hem for women
+    const legCol = L.skirt ? '#3f3a46' : L.pants;
+    [[-3.5, -sw], [3.5, sw]].forEach(([lx, k]) => {
+      const fx = lx + k * 8.5, fy = -4 - Math.max(0, k) * 3;
+      limb(lx, L.skirt ? -22 : -28, fx, fy, legCol, 6.2);
+      rrect(fx - 4.2, fy - 2, 11, 5.4, 2.4, L.shoes, 1.2);
     });
+    if (L.skirt) poly([-9 - wd * 0.4, -30, 9 + wd * 0.4, -30, 11 + wd * 0.4, -16, -11 - wd * 0.4, -16], L.skirt);
     ctx.translate(0, bob);
     // back arm
     const bx = -3 + sw * 8;
-    limb(-3, -52, bx, -33, L.dark, 6);
-    oval(bx, -31, 3.6, 3.6, L.skin, 1.2);
+    limb(-3, -52, bx, -33, L.dark, 5.6);
+    oval(bx, -31, 3.4, 3.4, L.skin, 1.1);
     if (o.briefcase) {
       rrect(bx - 3, -32, 6, 5, 1.5, '#1f2937', 1);
-      rrect(bx - 10, -28, 20, 14, 2, '#78350f');
-      rrect(bx - 2, -23, 4, 3, 0.5, '#fbbf24', 0);
+      rrect(bx - 10, -28, 20, 14, 2, '#3f2a1d');
+      rrect(bx - 2, -23, 4, 3, 0.5, '#d6b25e', 0);
+    }
+    if (L.bag) {
+      line(-2, -54, 8, -36, '#7c2d12', 1.6);
+      rrect(4, -38, 12, 10, 2, '#9a3412', 1.1);
     }
     // neck + torso
-    rrect(-3.5, -63, 8, 9, 2, L.skin, 1.2);
-    const hem = L.long ? -20 : -27;
-    poly([-9 - wd, -57, 9 + wd, -57, 11 + wd + (L.long ? 3 : 0), hem, -11 - wd - (L.long ? 3 : 0), hem], L.coat);
-    poly([-8.5 - wd, -56, -4 - wd, -56, -6 - wd, hem - 1, -10 - wd - (L.long ? 3 : 0), hem - 1], L.dark, 0);
+    rrect(-3.2, -63, 7.2, 9, 2, L.skin, 1.1);
+    const hem = L.long ? -20 : (L.skirt ? -28 : -27);
+    const slim = L.female ? 1.2 : 0;
+    poly([-8.6 - wd + slim, -57, 8.6 + wd - slim, -57, 10.4 + wd - slim + (L.long ? 3 : 0), hem, -10.4 - wd + slim - (L.long ? 3 : 0), hem], L.coat);
+    poly([-8.2 - wd + slim, -56, -3.6 - wd, -56, -5.4 - wd, hem - 1, -9.6 - wd + slim - (L.long ? 3 : 0), hem - 1], L.dark, 0);
+    if (L.hood) {
+      ctx.beginPath(); ctx.moveTo(-8, -56); ctx.quadraticCurveTo(-2, -64, 8, -56); ctx.quadraticCurveTo(2, -52, -8, -56); ctx.closePath();
+      shape(L.dark, 1.1);
+    }
     if (L.suit) {
-      poly([1, -57, 9, -57, 7, -44], '#f8fafc', 1);
-      poly([5, -56, 7.5, -56, 8, -47, 6.8, -45, 5.5, -48], L.tie || '#b91c1c', 0);
+      poly([0.5, -57, 8.5, -57, 6.6, -43], '#f8fafc', 1);
+      poly([4.6, -56, 7.2, -56, 7.6, -46.5, 6.4, -44.2, 5.2, -47.2], L.tie || '#7f1d1d', 0);
+      line(-1, -56, -2.2, hem + 1, L.dark, 1.1);
+    } else if (L.jacket) {
+      poly([0.5, -57, 8.2, -57, 6.4, -44], '#f8fafc', 1);
+      poly([-1, -56, 1.2, -48, 3.4, -56], L.dark, 0);
+      oval(5.2, -40, 1.1, 1.1, '#e5e7eb', 0.8);
+    } else if (L.gakuran) {
+      poly([-3, -57, 4, -57, 3.2, -52, -2.2, -52], '#111827', 1);
+      [ -48, -42, -36 ].forEach(yy => oval(5.4, yy, 1.15, 1.15, '#d6b25e', 0.7));
     } else if (L.long) {
-      poly([0, -58, 10, -58, 7, -48], L.dark, 1.2);
-      rrect(-10.5, -40, 22.5, 4, 1, L.dark, 0);
-      rrect(4, -40.5, 5, 5, 1, '#fde68a', 1);
-      oval(8, -33, 1.2, 1.2, OUTLINE, 0); oval(8.5, -27, 1.2, 1.2, OUTLINE, 0);
+      poly([0, -58, 9.5, -58, 6.6, -48], L.dark, 1.2);
+      rrect(-10, -40, 21.5, 3.6, 1, L.dark, 0);
+      rrect(3.6, -40.4, 4.6, 4.6, 1, '#fde68a', 1);
+      oval(7.6, -33, 1.1, 1.1, OUTLINE, 0); oval(8.1, -27, 1.1, 1.1, OUTLINE, 0);
     } else {
-      line(6, -55, 7, hem - 2, L.dark, 2);
+      line(5.6, -55, 6.6, hem - 2, L.dark, 1.8);
     }
     drawHead(L);
     // front arm
@@ -3524,25 +3821,32 @@
       const rate = state.pace > 0 ? 12 : state.pace < 0 ? 4 : 7;
       if (state.turnState === 'omen') {
         const k = 1 - state.turnTimer / state.omenDur;
+        if (!forPhoto) {
+          ctx.save();
+          ctx.globalAlpha = 0.35 + 0.35 * Math.abs(Math.sin(state.time * 8));
+          ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.ellipse(targetX, footY - 48 * cs, 28 * cs, 58 * cs, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+        }
         if (state.omen === 'shoulder') {
-          // Twitch and lean back toward the detective.
-          const tw = Math.sin(k * 28) * (Math.sin(k * 9) > 0 ? 1 : 0.2);
-          ctx.save(); ctx.translate(targetX, footY); ctx.rotate(-0.07 * Math.min(1, k * 3) + tw * 0.03);
-          drawPerson(0, -Math.abs(tw) * 2 * cs, cs, 1, leadLook, { briefcase: true });
+          // A big glance back toward the detective.
+          const tw = Math.sin(k * 18);
+          ctx.save(); ctx.translate(targetX, footY); ctx.rotate(-0.22 * Math.min(1, k * 2) + tw * 0.08);
+          drawPerson(0, -Math.abs(tw) * 4 * cs, cs, 1, leadLook, { briefcase: true });
           ctx.restore();
         } else if (state.omen === 'stop') {
-          const jolt = Math.max(0, 1 - k * 4);
-          ctx.save(); ctx.translate(targetX, footY); ctx.rotate(0.1 * jolt - 0.03);
+          const jolt = Math.max(0, 1 - k * 3);
+          ctx.save(); ctx.translate(targetX - jolt * 10 * cs, footY); ctx.rotate(0.28 * jolt);
           drawPerson(0, 0, cs, 1, leadLook, { briefcase: true });
           ctx.restore();
         } else {
-          drawPerson(targetX, footY, cs, 1, leadLook, { briefcase: true, pose: 'text' });
+          drawPerson(targetX + Math.sin(state.time * 10) * 3 * cs, footY, cs, 1, leadLook, { briefcase: true, pose: 'text' });
         }
         if (!forPhoto) {
-          ctx.font = `900 ${Math.round(22 * Math.min(1.4, cs))}px sans-serif`; ctx.textAlign = 'center';
-          ctx.lineWidth = 4; ctx.strokeStyle = '#0b0f1a'; ctx.fillStyle = '#fcd34d';
-          const qy = footY - 96 * cs + Math.sin(state.time * 8) * 3;
-          ctx.strokeText('？', targetX, qy); ctx.fillText('？', targetX, qy);
+          ctx.font = `900 ${Math.round(34 * Math.min(1.3, cs))}px sans-serif`; ctx.textAlign = 'center';
+          ctx.lineWidth = 6; ctx.strokeStyle = '#0b0f1a'; ctx.fillStyle = '#fde68a';
+          const qy = footY - 108 * cs + Math.sin(state.time * 8) * 4;
+          ctx.strokeText('？！', targetX, qy); ctx.fillText('？！', targetX, qy);
         }
       } else {
         const away = showsBack(sc);
@@ -3727,6 +4031,12 @@
   function finishGame(isWin, reason, quit = false) {
     state.running = false;
     state.paused = false;
+    state.readHold = 0;
+    state.readHoldKind = '';
+    state.holdView = null;
+    state.pendingHeard = null;
+    state.pendingFinish = null;
+    setHoldHint(false);
     moveDir = 0;
     clearCover();
     if (gameStarted && !loopStopped) draw();
@@ -3866,6 +4176,10 @@
   function showStandby(text) {
     state.running = false;
     state.paused = false;
+    state.readHold = 0;
+    state.holdView = null;
+    state.pendingFinish = null;
+    setHoldHint(false);
     moveDir = 0;
     document.getElementById('toast').classList.remove('show');
     document.getElementById('loseVignette').classList.remove('active');
