@@ -483,6 +483,26 @@
   .unlock-box { background: rgba(245,158,11,0.14); border: 1px solid #fbbf24; color: #fde68a; border-radius: 10px; padding: 10px; text-align: center; font-weight: 800; line-height: 1.5; }
   .unlock-box small { display: block; color: #e2e8f0; font-weight: 600; }
 
+  /* Camera, zones, photo grades */
+  .item-btn { position: relative; }
+  .fit { position: absolute; top: -7px; right: -3px; font-size: 10px; font-weight: 900; line-height: 1; padding: 2px 4px; border-radius: 6px; display: none; }
+  .fit.good { display: block; background: #16a34a; color: #fff; }
+  .fit.bad { display: block; background: #b45309; color: #fff; }
+  .item-btn.fit-good:not(.active) { border-color: rgba(74,222,128,0.7); }
+  .item-btn.fit-bad:not(.active) { border-color: rgba(251,146,60,0.7); }
+  .banner.omen { background: #78350f; border-color: #fcd34d; color: #fffbeb; }
+  .banner.blend { background: #164e63; border-color: #67e8f9; color: #ecfeff; }
+  .aiming .toast:not(.over) { opacity: 0; }
+  .grade { display: inline-block; font-weight: 900; font-size: 10px; padding: 1px 5px; border-radius: 5px; background: #334155; color: #fff; }
+  .grade.g-s { background: #f59e0b; color: #1c1003; }
+  .grade.g-a { background: #16a34a; }
+  .grade.g-b { background: #0284c7; }
+  .grade.g-c { background: #64748b; }
+  .grade.g-d { background: #991b1b; }
+  .result-photos .photo-card em { display: block; font-style: normal; font-size: 10px; font-weight: 800; color: #475569; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .result-photos .photo-card em + span { padding-top: 1px; }
+  .btn-photo.aim { background: radial-gradient(circle at 35% 30%, #f87171, #b91c1c 70%); border-color: #fecaca; box-shadow: 0 0 0 4px #7f1d1d; font-size: 14px; }
+
   /* Fatal error overlay */
   #errorOverlay {
     position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 9999;
@@ -554,7 +574,7 @@
     <div class="hud-top">
       <div class="stats">
         <span class="stat big">距離<b id="hudDist">140</b></span>
-        <span class="stat big">証拠<b id="hudEv">0/4</b></span>
+        <span class="stat big">証拠<b id="hudEv">0/5</b></span>
         <span class="stat big"><span id="hudStage">進行</span><b id="hudProg">0%</b></span>
       </div>
       <div class="hud-btns">
@@ -825,16 +845,63 @@
     { id: 'vend', name: '自販機', max: 3, regen: 24, calm: 15, bonus: 20, tag: '回避+20', desc: 'ここで視線をやり過ごすと+20点', icon: '<svg class="vend-icon" viewBox="0 0 12 16" aria-hidden="true"><rect x="0.5" y="0.5" width="11" height="15" rx="1.5" fill="#ef4444"/><rect x="2" y="2" width="8" height="7" rx="0.6" fill="#e0f2fe"/><rect x="2.8" y="3" width="1.6" height="2.2" fill="#f59e0b"/><rect x="5.2" y="3" width="1.6" height="2.2" fill="#22c55e"/><rect x="7.6" y="3" width="1.6" height="2.2" fill="#3b82f6"/><rect x="2.8" y="6" width="1.6" height="2.2" fill="#3b82f6"/><rect x="5.2" y="6" width="1.6" height="2.2" fill="#ef4444"/><rect x="7.6" y="6" width="1.6" height="2.2" fill="#f59e0b"/><rect x="8" y="10" width="2" height="1.4" fill="#fff"/><rect x="2.5" y="12.3" width="7" height="2" fill="#1f2937"/></svg>' }
   ];
 
-  const SCENES_DEF = [
-    { at: 20, type: 'contact', label: '誰かと接触！' },
-    { at: 44, type: 'phone', label: '怪しく電話！' },
-    { at: 68, type: 'handoff', label: '何かを受け渡し！' },
-    { at: 88, type: 'hotelIn', label: '2人でホテルへ！' }
-  ];
+  // Each stage has its own three decisive moments. solo: no partner. prop: what the partner carries.
+  const SCENES = {
+    contact: { type: 'contact', label: '誰かと接触！' },
+    phone: { type: 'phone', label: '怪しく電話！', solo: true },
+    handoff: { type: 'handoff', label: '何かを受け渡し！', prop: 'envelope' },
+    photo: { type: 'photo', label: 'こっそり撮影！', solo: true },
+    deal: { type: 'deal', label: '怪しい取引！', prop: 'bag' },
+    hug: { type: 'hug', label: '急に抱き合う！', hug: true },
+    lookout: { type: 'lookout', label: '見張りの男と接触！', mate: 'partner2' },
+    drop: { type: 'drop', label: '何かを置いていった！', solo: true },
+    kiss: { type: 'kiss', label: 'キスしそう…！', hug: true, kiss: true }
+  };
+  // Finale: the couple goes in and comes out of this place.
+  const PLACES = {
+    hotel: { name: 'ホテル', sign: 'HOTEL', inLabel: '2人でホテルへ！', hint: 'この先にホテルがある…', toast: 'ホテルに着いた！入るところと出るところを狙おう', inCap: 'ホテルに入る瞬間を押さえた！', outCap: '出てきた！本物を見極めた！', inName: 'ホテルに入る2人', outName: 'ホテルを出る2人' },
+    mansion: { name: 'マンション', sign: 'MANSION', inLabel: '2人でマンションへ！', hint: 'この先にマンションがある…', toast: 'マンションに着いた！入るところと出るところを狙おう', inCap: 'マンションに入る瞬間を押さえた！', outCap: '出てきた！本物を見極めた！', inName: 'マンションに入る2人', outName: 'マンションを出る2人' },
+    warehouse: { name: '倉庫', sign: '倉庫', inLabel: '2人で倉庫へ！', hint: 'この先に倉庫がある…', toast: '倉庫に着いた！入るところと出るところを狙おう', inCap: '倉庫に入る瞬間を押さえた！', outCap: '出てきた！本物を見極めた！', inName: '倉庫に入る2人', outName: '倉庫を出る2人' }
+  };
+  const place = () => PLACES[S().place || 'hotel'];
+  const SCENE_AT = [20, 44, 68];
+  const FINALE_AT = 88;
+  const SCENES_DEF = [SCENES.contact, SCENES.phone, SCENES.handoff];
   const HOTEL_RATE = 0.6;      // each hotel photo alone is worth less
   const HOTEL_OUT_RATE = 0.8;  // picking the right couple is harder
   const HOTEL_SET_BONUS = 60; // both entering and leaving captured
   const WRONG_PENALTY = 50;
+  const EV_TOTAL = 5;          // three street scenes + hotel in + hotel out
+  const BACK_SCORE = 15;       // shot taken while the target's back is turned
+  const EARLY_KISS_PENALTY = 30; // shooting before the kiss spoils the moment
+  const BLUR_RATE = 0.5, SOFT_RATE = 0.85, PART_RATE = 0.7;
+  const FIT_BONUS = 5, FIT_PENALTY = 8;
+
+  // Places along the route and how naturally each cover fits there.
+  const ZONES = {
+    station: { name: '駅前', good: 'news', bad: 'box' },
+    homes: { name: '住宅街', good: 'bush', bad: 'vend' },
+    office: { name: 'ビルの陰', good: 'box', bad: 'bush' },
+    park: { name: '公園通り', good: 'bush', bad: 'box' },
+    shops: { name: '商店街', good: 'vend', bad: 'news' },
+    alley: { name: '飲み屋街', good: 'vend', bad: 'news' },
+    depot: { name: '倉庫街', good: 'box', bad: 'bush' }
+  };
+  const STAGE_ZONES = {
+    city: ['station', 'homes', 'office'],
+    market: ['station', 'shops', 'homes'],
+    rain: ['station', 'office', 'park'],
+    neon: ['station', 'alley', 'office'],
+    port: ['park', 'depot', 'office'],
+    dawn: ['homes', 'park', 'office'],
+    snow: ['station', 'homes', 'office'],
+    festival: ['shops', 'park', 'homes']
+  };
+  const OMENS = {
+    shoulder: ['肩がピクッと動いた…', 'こっちを気にしている？'],
+    stop: ['急に立ち止まった…', '何か様子がおかしい'],
+    phone: ['スマホを見るふり…？', '画面越しに後ろを見ているかも']
+  };
 
   const PERSONAS = [
     { name: 'ふつう', desc: '標準的なターゲット', turn: 1, away: 0.5, pace: 1 },
@@ -864,34 +931,60 @@
     ramp: 0,      // extra pressure toward the end of the run
     decoys: [1, 2],
     sly: false,   // decoys resemble the real couple more closely
+    need: 4,      // evidence needed to clear
+    sway: 1,      // hand shake in the viewfinder
+    omen: 1.2,    // length of the tell before a turn
+    drift: 20,    // how fast the gap closes at a red light
     rate: 1,      // payout multiplier
     first: 300,   // one-time bonus for the first clear
     clock: 22 * 60 + 10,
     theme: 'city',
     hotel: ['#3b1d4a', '#be185d', '#f472b6', '#fbcfe8'],
-    target: null, partner: null
+    target: null, partner: null,
+    scenes: ['contact', 'phone', 'handoff'],
+    place: 'hotel'
   };
   const STAGES = [
-    { name: '夜の街角', desc: '基本の尾行。まずはここから' },
+    { name: '夜の街角', desc: '初心者向けのやさしい尾行。まずはここから', need: 3, easy: true,
+      turn: 0.7, warn: 1.3, heard: 1.3, feint: 0, peak: 1.9, dmg: 0.6, calm: 1.4, pace: 0.7, lost: 8,
+      crowd: 1.8, regen: 0.75, sway: 0.8, omen: 1.5, drift: 12, decoys: [1, 1] },
     { name: '夕暮れの商店街', desc: '人通りが多く、撮影を邪魔されやすい', theme: 'market',
       turn: 1.08, warn: 0.95, heard: 0.95, peak: 1.2, dmg: 1.1, calm: 0.92, crowd: 0.45, ambush: 0.45, ramp: 0.1,
-      rate: 1.2, first: 800, clock: 17 * 60 + 40, hotel: ['#5b3426', '#c2410c', '#fb923c', '#ffedd5'],
+      sway: 1.1, omen: 1.1, drift: 22, rate: 1.2, first: 800, clock: 17 * 60 + 40, hotel: ['#5b3426', '#c2410c', '#fb923c', '#ffedd5'],
       target: { coat: '#0d9488', dark: '#0f766e', pants: '#44403c', tie: '#f87171' }, partner: { coat: '#eab308', dark: '#a16207' } },
     { name: '雨のオフィス街', desc: '早歩きが多く、すぐ見失う。撮影のタイミングもずれる', theme: 'rain',
       turn: 1.15, warn: 0.9, heard: 0.9, peak: 1.1, jitter: 0.4, feint: 0.2, dmg: 1.2, calm: 0.85, pace: 1.5, lost: 3.5,
       crowd: 0.8, ambush: 0.35, regen: 1.1, ramp: 0.15, decoys: [1, 3],
-      rate: 1.4, first: 1200, clock: 20 * 60 + 30, hotel: ['#1e3a4c', '#0e7490', '#22d3ee', '#cffafe'],
+      need: 4, sway: 1.2, omen: 1.0, drift: 24, rate: 1.4, first: 1200, clock: 20 * 60 + 30, hotel: ['#1e3a4c', '#0e7490', '#22d3ee', '#cffafe'],
       target: { coat: '#64748b', dark: '#334155', pants: '#1e293b', tie: '#dc2626' }, partner: { coat: '#38bdf8', dark: '#0369a1' } },
     { name: 'ネオン街', desc: 'よく振り向く。一度やり過ごしても、また振り向くことがある', theme: 'neon',
       turn: 1.3, warn: 0.85, heard: 0.85, look: 1.0, feint: 0.25, again: 0.4, peak: 1.0, jitter: 0.4, dmg: 1.3, calm: 0.8,
       pace: 1.3, lost: 3.5, crowd: 0.7, ambush: 0.4, regen: 1.15, ramp: 0.2, decoys: [1, 3], sly: true,
-      rate: 1.7, first: 1800, clock: 23 * 60 + 20, hotel: ['#2e1065', '#7e22ce', '#c084fc', '#f3e8ff'],
+      need: 4, sway: 1.35, omen: 0.9, drift: 26, rate: 1.7, first: 1800, clock: 23 * 60 + 20, hotel: ['#2e1065', '#7e22ce', '#c084fc', '#f3e8ff'],
       target: { coat: '#dc2626', dark: '#991b1b', pants: '#1f2937', tie: '#f8fafc' }, partner: { coat: '#06b6d4', dark: '#0e7490' } },
     { name: '深夜の港', desc: 'すべてが手強い最難関。撮影チャンスが短い', theme: 'port',
       turn: 1.4, warn: 0.8, heard: 0.8, look: 1.1, feint: 0.25, again: 0.45, peak: 0.9, jitter: 0.5, dmg: 1.45, calm: 0.7,
       pace: 1.6, lost: 3, crowd: 0.8, ambush: 0.5, regen: 1.25, ramp: 0.25, decoys: [1, 4], sly: true,
-      rate: 2, first: 3000, clock: 25 * 60 + 30, hotel: ['#1f2937', '#a16207', '#facc15', '#fef9c3'],
-      target: { coat: '#f1f5f9', dark: '#94a3b8', pants: '#cbd5e1', tie: '#7f1d1d' }, partner: { coat: '#6366f1', dark: '#4338ca' } }
+      need: 4, sway: 1.5, omen: 0.8, drift: 28, rate: 2, first: 3000, clock: 25 * 60 + 30, hotel: ['#1f2937', '#a16207', '#facc15', '#fef9c3'],
+      target: { coat: '#f1f5f9', dark: '#94a3b8', pants: '#cbd5e1', tie: '#7f1d1d' }, partner: { coat: '#6366f1', dark: '#4338ca' } },
+    { name: '夜明けの住宅街', desc: '人通りが少ないぶん、隠れる場所が目立つ。見張りの男も現れる', theme: 'dawn',
+      turn: 1.45, warn: 0.8, heard: 0.8, look: 1.1, feint: 0.25, again: 0.4, peak: 0.9, jitter: 0.5, dmg: 1.5, calm: 0.7,
+      pace: 1.3, lost: 3, crowd: 1.4, ambush: 0.3, regen: 1.25, ramp: 0.25, decoys: [1, 4], sly: true,
+      need: 4, sway: 1.5, omen: 0.8, drift: 26, rate: 2.2, first: 4000, clock: 29 * 60 + 40, place: 'mansion',
+      scenes: ['lookout', 'drop', 'phone'], hotel: ['#3a3a4a', '#475569', '#fdba74', '#fff7ed'],
+      target: { coat: '#334155', dark: '#1e293b', pants: '#0f172a', tie: '#f59e0b' }, partner: { coat: '#f472b6', dark: '#be185d' } },
+    { name: '雪のオフィス街', desc: '雪で足もとが滑る。歩いていると距離がずれやすい', theme: 'snow',
+      turn: 1.5, warn: 0.78, heard: 0.78, look: 1.1, feint: 0.3, again: 0.45, peak: 0.85, jitter: 0.5, dmg: 1.55, calm: 0.65,
+      pace: 1.6, lost: 3, crowd: 0.8, ambush: 0.45, regen: 1.3, ramp: 0.28, decoys: [2, 4], sly: true,
+      need: 4, sway: 1.55, omen: 0.75, drift: 28, rate: 2.5, first: 5000, clock: 21 * 60 + 10,
+      scenes: ['photo', 'deal', 'kiss'], hotel: ['#1e293b', '#334155', '#bae6fd', '#f0f9ff'],
+      target: { coat: '#111827', dark: '#030712', pants: '#1f2937', tie: '#e5e7eb' }, partner: { coat: '#f8fafc', dark: '#cbd5e1' } },
+    { name: '祭りの夜', desc: '人混みと花火で大混乱。最後は倉庫へ向かう', theme: 'festival',
+      turn: 1.5, warn: 0.78, heard: 0.78, look: 1.15, feint: 0.3, again: 0.45, peak: 0.85, jitter: 0.5, dmg: 1.55, calm: 0.65,
+      pace: 1.6, lost: 3, crowd: 0.45, ambush: 0.55, regen: 1.3, ramp: 0.28, decoys: [2, 4], sly: true,
+      need: 4, sway: 1.55, omen: 0.75, drift: 28, rate: 3, first: 8000, clock: 20 * 60 + 50, place: 'warehouse',
+      scenes: ['kiss', 'deal', 'photo'], hotel: ['#2a1a12', '#7c2d12', '#fbbf24', '#fef3c7'],
+      target: { coat: '#7c2d12', dark: '#451a03', pants: '#292524', tie: '#fde68a' }, partner: { coat: '#be123c', dark: '#881337' } }
   ].map(d => ({ ...STAGE_BASE, ...d }));
 
   const KEY_STAGE = 'gekisha_stages_v1';
@@ -964,14 +1057,14 @@
     toastTimer = setTimeout(() => el.classList.remove('show'), ms);
   }
 
-  function buildScenes() {
-    const order = SCENES_DEF.slice(0, 3);
+  function buildScenes(stage) {
+    const order = stage.scenes.map(k => SCENES[k]);
     for (let i = order.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [order[i], order[j]] = [order[j], order[i]];
     }
-    const list = order.map((s, i) => ({ ...s, at: SCENES_DEF[i].at + Math.round(Math.random() * 6 - 3) }));
-    list.push(SCENES_DEF[3]);
+    const list = order.map((s, i) => ({ ...s, at: SCENE_AT[i] + Math.round(Math.random() * 6 - 3) }));
+    list.push({ type: 'hotelIn', label: PLACES[stage.place].inLabel, at: FINALE_AT });
     return list.map(s => ({ ...s, state: 'wait', timer: 0, peakStart: 0, peakEnd: 0 }));
   }
 
@@ -979,8 +1072,10 @@
     const tut = practice === true;
     if (typeof idx === 'number' && isUnlocked(idx)) curStage = idx;
     const stageIdx = tut ? 0 : curStage;
-    const stage = STAGES[stageIdx];
-    const persona = tut ? PERSONAS[0] : PERSONAS[Math.floor(Math.random() * PERSONAS.length)];
+    const stage = tut ? STAGE_BASE : STAGES[stageIdx];
+    const female = !tut && Math.random() < 0.5;
+    dressCouple(stage, female);
+    const persona = tut || stage.easy ? PERSONAS[0] : PERSONAS[Math.floor(Math.random() * PERSONAS.length)];
     const g = {};
     if (!tut) SHOP.forEach(s => { g[s.id] = lv(s.id); });
     state = {
@@ -991,6 +1086,15 @@
       gear: g,
       tut: tut ? { step: 0, t: 0 } : null,
       burst: null,
+      aim: null,
+      omen: '',
+      omenDur: 1,
+      signal: null,
+      signals: (stage.easy ? [56] : [32, 78]).map(at => ({ at: at + Math.round(Math.random() * 4 - 2), done: false })),
+      zones: STAGE_ZONES[stage.theme],
+      zone: '',
+      step: 0,
+      kasha: 0,
       bonus: 0,
       dodges: 0,
       disguisesLeft: 1 + (g.spare || 0),
@@ -1009,7 +1113,7 @@
       items: ITEMS_DEF.map(d => ({ ...d, regen: d.regen * stage.regen * (1 - 0.15 * (g.kit || 0)), remain: d.max, regenProg: 0, cooling: false })),
       // turn back
       turnState: 'idle', // idle | warn | look
-      turnTimer: 4,
+      turnTimer: stage.easy ? 6 : 4,
       warnDur: 1.3,
       feint: false,
       closeCall: false,
@@ -1022,12 +1126,12 @@
       beat: 0,
       shake: 0,
       // scenes
-      scenes: buildScenes(),
+      scenes: buildScenes(stage),
       activeScene: null,
       // passerby
       passX: -100,
       passActive: false,
-      passTimer: 2.5,
+      passTimer: stage.easy ? 5 : 2.5,
       hintShow: false,
       hintText: '',
       hotel: null,
@@ -1035,6 +1139,7 @@
     };
     if (tut) {
       state.scenes = [];
+      state.signals = [];
       state.dist = 180;
       state.turnTimer = 1e9;
       state.paceTimer = 1e9;
@@ -1044,7 +1149,7 @@
     logs = [];
     lastLogSec = -1;
     moveDir = 0;
-    addLog(`ゲーム開始（${tut ? '練習' : `ステージ${stageIdx + 1} ${stage.name}`}／ターゲット：${persona.name}）`);
+    addLog(`ゲーム開始（${tut ? '練習' : `ステージ${stageIdx + 1} ${stage.name}`}／ターゲット：${persona.name}${female ? '・女性' : ''}）`);
     document.getElementById('hudStage').textContent = tut ? '練習' : `ステージ${stageIdx + 1}`;
     renderItems();
     dragStartX = null;
@@ -1059,7 +1164,7 @@
       setTutStep(0);
       return;
     }
-    showToast(`今回のターゲットは「${persona.name}」：${persona.desc}`, 3500);
+    showToast(`今回のターゲットは${female ? '女性' : '男性'}「${persona.name}」：${persona.desc}`, 3500);
   }
   const restartGame = () => resetGame(!!state.tut);
 
@@ -1134,6 +1239,10 @@
   }
   resizeCanvas();
 
+  // ===== Places =====
+  const zoneId = () => state.tut || state.hotel || !state.zones ? '' : state.zones[Math.min(2, Math.floor(state.prog / 30))];
+  const fitOf = id => { const z = ZONES[zoneId()]; return !z ? 0 : z.good === id ? 1 : z.bad === id && !S().easy ? -1 : 0; };
+
   // ===== Items UI =====
   // Buttons are created once and updated in place; rebuilding them every frame drops taps on iOS.
   const itemsRow = document.getElementById('itemsRow');
@@ -1145,14 +1254,21 @@
         const btn = document.createElement('button');
         btn.className = 'item-btn';
         btn.id = 'item-' + d.id;
-        btn.innerHTML = `<div>${d.icon} ${d.name}</div><div class="item-act"></div><div class="item-gauge"><div class="item-gauge-fill"></div></div>`;
+        btn.innerHTML = `<span class="fit"></span><div>${d.icon} ${d.name}</div><div class="item-act"></div><div class="item-gauge"><div class="item-gauge-fill"></div></div>`;
         btn.onclick = () => toggleHide(d.id);
         itemsRow.appendChild(btn);
-        itemEls[d.id] = { btn, fill: btn.querySelector('.item-gauge-fill'), act: btn.querySelector('.item-act') };
+        itemEls[d.id] = { btn, fill: btn.querySelector('.item-gauge-fill'), act: btn.querySelector('.item-act'), fit: btn.querySelector('.fit') };
       });
     }
     state.items.forEach(it => {
-      const { btn, fill, act } = itemEls[it.id];
+      const { btn, fill, act, fit } = itemEls[it.id];
+      const f = fitOf(it.id), fl = f > 0 ? '◎' : f < 0 ? '△' : '';
+      if (fit.textContent !== fl) {
+        fit.textContent = fl;
+        fit.className = 'fit' + (f > 0 ? ' good' : f < 0 ? ' bad' : '');
+        btn.classList.toggle('fit-good', f > 0);
+        btn.classList.toggle('fit-bad', f < 0);
+      }
       const label = state.hidingItem === it.id ? `出る ${Math.max(0, it.remain).toFixed(1)}秒` : it.cooling ? `回復${Math.ceil(it.regen - it.regenProg)}秒` : it.remain < it.max ? `残${it.remain.toFixed(1)}秒` : it.tag;
       if (act.textContent !== label) act.textContent = label;
       btn.classList.toggle('active', state.hidingItem === it.id);
@@ -1210,10 +1326,62 @@
     shutter: () => { tone(1800, 600, 0.05, 0.08, 'square'); tone(1200, 400, 0.06, 0.06, 'square', 0.07); }
   };
 
+  // Street ambience: a loop of filtered noise that fades as tension rises.
+  let noiseBuf = null, amb = null;
+  function noise() {
+    if (noiseBuf) return noiseBuf;
+    const len = audio.sampleRate * 2;
+    noiseBuf = audio.createBuffer(1, len, audio.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    let b = 0;
+    for (let i = 0; i < len; i++) { b = (b + 0.06 * (Math.random() * 2 - 1)) / 1.06; d[i] = b * 3.2; }
+    return noiseBuf;
+  }
+  function updateAmbience() {
+    if (!audio || audio.state !== 'running') return;
+    try {
+      if (!amb) {
+        const src = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain();
+        src.buffer = noise(); src.loop = true;
+        f.type = 'bandpass'; f.frequency.value = 600; f.Q.value = 0.6;
+        g.gain.value = 0;
+        src.connect(f); f.connect(g); g.connect(audio.destination);
+        src.start();
+        amb = { f, g };
+      }
+      let v = 0;
+      if (soundOn && isPlaying()) {
+        const hush = Math.max(0, Math.min(1, (state.tension - 0.1) / 0.5));
+        const near = state.hotel ? 0 : closeness() * 0.4;
+        v = (S().theme === 'market' || S().theme === 'neon' ? 0.5 : 0.38) * (1 - 0.92 * Math.max(hush, near));
+        amb.f.frequency.setTargetAtTime(S().theme === 'rain' ? 1800 : S().theme === 'port' ? 300 : 650, audio.currentTime, 0.3);
+      }
+      amb.g.gain.setTargetAtTime(v, audio.currentTime, 0.25);
+    } catch (e) {}
+  }
+  setInterval(updateAmbience, 150);
+  function footstep(vol) {
+    if (!soundOn || !audio || audio.state !== 'running') return;
+    try {
+      const t = audio.currentTime;
+      const src = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain();
+      src.buffer = noise();
+      f.type = 'lowpass'; f.frequency.value = 500 + Math.random() * 200;
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+      src.connect(f); f.connect(g); g.connect(audio.destination);
+      src.start(t, Math.random()); src.stop(t + 0.1);
+    } catch (e) {}
+  }
+  sfx.omen = () => tone(300, 220, 0.25, 0.08, 'triangle');
+  sfx.focus = () => { tone(2200, 2200, 0.04, 0.04); tone(2200, 2200, 0.04, 0.04, 'sine', 0.06); };
+  sfx.light = () => { tone(660, 660, 0.12, 0.05); tone(660, 660, 0.12, 0.05, 'sine', 0.2); };
+
   const currentItem = () => state.items.find(x => x.id === state.hidingItem);
   function clearCover() {
     state.hidingItem = null;
     state.burst = null;
+    state.aim = null;
     state.hintShow = false;
     renderItems();
   }
@@ -1242,6 +1410,7 @@
       }
     }
     if (state.burst) endBurst();
+    if (state.aim && (id !== 'news' || state.hidingItem === id)) state.aim = null;
     if (state.hidingItem === id) {
       leaveCover('解除');
       syncView();
@@ -1332,6 +1501,7 @@
     if (!isPlaying() || state.disguiseTimer > 0) return;
     if (state.tut) { showToast('変装は本番で使えるよ！', 1200); return; }
     if (state.burst && state.disguisesLeft > 0) endBurst();
+    if (state.disguisesLeft > 0) state.aim = null;
     if (state.disguisesLeft <= 0) { showToast('今回の変装はもう使い切った！', 1400); return; }
     state.disguisesLeft--;
     leaveCover('解除');
@@ -1370,6 +1540,35 @@
     const cs = charScale(), fx = stageLayout().targetX + 5 * cs;
     return state.passer.looks.some((L, i) => Math.abs(state.passX - i * 22 * cs - fx) < 20 * cs);
   };
+  // A passerby partly covering the body while the face stays visible.
+  const partlyCovered = () => {
+    if (!state.passActive || !state.passer || faceBlocked()) return false;
+    const cs = charScale(), fx = stageLayout().targetX + 5 * cs;
+    return state.passer.looks.some((L, i) => Math.abs(state.passX - i * 22 * cs - fx) < 32 * cs);
+  };
+  // Standing right beside a passerby lets the detective blend into the crowd.
+  const blended = () => {
+    if (!state.passActive || !state.passer || state.hidingItem || state.tut || state.hotel) return false;
+    const cs = charScale(), L = stageLayout(), dx = L.targetX - state.dist * L.scale;
+    return state.passer.looks.some((_, i) => Math.abs(state.passX - i * 22 * cs - dx) < 30 * cs);
+  };
+  function startOmen() {
+    state.turnState = 'omen';
+    state.omen = pick(Object.keys(OMENS).filter(k => k !== state.omen));
+    state.omenDur = state.turnTimer = S().omen * (state.again ? 0.6 : 1);
+    state.pace = 0;
+    sfx.omen();
+    addLog(`予兆: ${OMENS[state.omen][0]}`);
+    // Sometimes a passerby happens by just in time to hide behind.
+    if (!state.passActive && Math.random() < 0.35) {
+      const L = stageLayout(), dx = L.targetX - state.dist * L.scale;
+      const arrive = state.omenDur + 0.9;
+      const speed = Math.max(60, (dx + 30) / arrive);
+      state.passer = { ...pick([PASSERS[0], PASSERS[1], PASSERS[2]]), speed };
+      state.passX = dx - speed * arrive;
+      state.passActive = true;
+    }
+  }
   function startWarn(dur, feint, heard) {
     state.turnState = 'warn';
     state.warnDur = dur;
@@ -1385,7 +1584,7 @@
     const dmg = Math.round(lerp(15, 30, closeness()) * ratio * S().dmg);
     state.spotted = true;
     state.alert += dmg;
-    state.stun = STUN_TIME;
+    state.stun = S().easy ? 1.2 : STUN_TIME;
     state.shake = 0.4;
     sfx.spotted();
     addLog(`見られた！ 警戒+${dmg}`);
@@ -1406,20 +1605,18 @@
 
   // ===== Hotel finale =====
   const pick = arr => arr[Math.floor(Math.random() * arr.length)];
-  // The hotel's two photos share one evidence slot.
-  const evidenceCount = () => {
-    const ev = photos.filter(p => p.isEvidence);
-    return ev.filter(p => !p.hotel).length + (ev.some(p => p.hotel) ? 1 : 0);
-  };
+  // Every evidence photo counts once, including each of the two hotel photos.
+  const evidenceCount = () => photos.filter(p => p.isEvidence).length;
   const COATS = [['#e5e7eb', '#9ca3af'], ['#16a34a', '#166534'], ['#475569', '#1e293b'], ['#7c3aed', '#5b21b6'], ['#a16207', '#713f12']];
   function makeCouple(real, bag, glasses, redHair, sameClothes) {
     const c1 = pick(COATS), c2 = pick(COATS);
     const a = sameClothes ? { ...targetLook() } : {
       ...targetLook(), coat: c1[0], dark: c1[1], pants: '#334155', suit: false, long: true,
-      hat: Math.random() < 0.6 ? 'cap' : '', hatCol: pick(['#1f2937', '#7f1d1d', '#f8fafc'])
+      hat: Math.random() < 0.6 ? 'cap' : '', hatCol: pick(['#1f2937', '#7f1d1d', '#f8fafc']),
+      longHair: targetLook().female ? Math.random() < 0.5 : false
     };
     a.glasses = glasses;
-    const b = sameClothes ? { ...partnerLook() } : { ...partnerLook(), coat: c2[0], dark: c2[1] };
+    const b = sameClothes ? { ...partnerLook() } : { ...partnerLook(), coat: c2[0], dark: c2[1], longHair: !partnerLook().hat && Math.random() < 0.6 };
     if (!redHair) {
       b.hair = pick(['#111827', '#facc15', '#e5e7eb']);
       b.longHair = Math.random() < 0.6;
@@ -1437,6 +1634,8 @@
       const j = Math.floor(Math.random() * (i + 1));
       [decoys[i], decoys[j]] = [decoys[j], decoys[i]];
     }
+    // Beginner stage: one obviously different couple, then the real pair in their own clothes.
+    if (S().easy) return [makeCouple(false, false, false, false, false), makeCouple(true, true, true, true, true)];
     const [lo, hi] = S().decoys;
     const realAt = lo + Math.floor(Math.random() * (hi - lo + 1));
     const list = decoys.slice(0, realAt);
@@ -1459,10 +1658,12 @@
     state.pace = 0;
     state.passActive = false;
     sc.state = 'hotel';
+    state.aim = null;
+    state.signal = null;
     state.again = false;
     startWarn(1.2 * S().warn, false, false);
     addLog('ホテル到着：ターゲットが周囲を確認');
-    showToast('ホテルに着いた！入るところと出るところを狙おう', 2600);
+    showToast(place().toast, 2600);
   }
   function setHotelPhase(phase) { state.hotel.phase = phase; state.hotel.t = 0; }
   function openHotelScene(type, label, peakStart, peakEnd, dur) {
@@ -1482,9 +1683,9 @@
     if (h.phase === 'glance' && state.turnState === 'idle') {
       setHotelPhase('enter');
       state.photoCool = 0;
-      const end = 1.0 + peakLen(1.5);
-      openHotelScene('hotelIn', '2人でホテルへ！', 1.0, end, end + 1.0);
-      addLog('決定的場面開始: 2人でホテルへ！');
+      const end = 1.0 + peakLen(1.5) + 0.3;
+      openHotelScene('hotelIn', place().inLabel, 1.0, end, end + 1.0);
+      addLog(`決定的場面開始: ${place().inLabel}`);
     } else if (h.phase === 'enter' && !state.activeScene) {
       if (expired) addLog('ホテルに入るところを撮り逃した');
       setHotelPhase('react');
@@ -1493,7 +1694,7 @@
     } else if (h.phase === 'goingIn' && h.t > 0.8) {
       setHotelPhase('wait');
       addLog('張り込み開始');
-      showToast('張り込み開始！2人は服を替えているかも…', 2600);
+      showToast(S().easy ? '張り込み開始！さっきの2人を探そう' : '張り込み開始！2人は服を替えているかも…', 2600);
     } else if (h.phase === 'wait') {
       if (h.fled) {
         if (h.t > 2) setHotelPhase('done');
@@ -1503,8 +1704,8 @@
         state.photoCool = 0;
         setHotelPhase('exit');
         // A mistake puts the real couple on guard, so they hurry past.
-        const wary = h.couple.real && h.wrong > 0;
-        const end = 0.5 + (wary ? 1.1 : Math.max(1.4, peakLen(1.9)));
+        const wary = h.couple.real && h.wrong > 0 && !S().easy;
+        const end = 0.8 + (wary ? 1.1 : Math.max(1.4, peakLen(1.9)));
         openHotelScene('hotelOut', '誰か出てきた…', 0.5, end, end + (wary ? 0.4 : 0.5));
         addLog(`カップル${h.idx + 1}組目が出てきた`);
       }
@@ -1528,16 +1729,78 @@
   // ===== Photo =====
   function shutterFx(strength) {
     sfx.shutter();
+    state.kasha = 0.6;
     const fl = document.getElementById('flash');
     fl.style.opacity = strength;
     setTimeout(() => { fl.style.opacity = '0'; }, 70);
   }
   function timingAt(sc, t) {
     if (t >= sc.peakStart && t <= sc.peakEnd) return 60;
-    if (sc.type === 'hotelOut' || (t >= sc.peakStart - 0.6 && t <= sc.peakEnd + 0.6)) return NEAR_SCORE;
+    if (sc.type === 'hotelOut') return NEAR_SCORE;
+    if (t >= sc.peakStart - 0.6 && t <= sc.peakEnd + 0.6) return BACK_SCORE;
     return 10;
   }
-  function snapPhoto() {
+  // Outside the best moment the target has its back to the camera.
+  const showsBack = sc => !!sc && sc.type !== 'hotelOut' && sc.type !== 'kiss' && (sc.timer < sc.peakStart || sc.timer > sc.peakEnd);
+  // 0 while they are still apart, 1 during the kiss.
+  const kissK = sc => !sc || sc.type !== 'kiss' ? 0 : Math.max(0, Math.min(1, (sc.timer - (sc.peakStart - 0.5)) / 0.5));
+
+  // ===== Viewfinder =====
+  const goodDist = () => state.dist >= SAFE_MIN && state.dist <= SAFE_MAX;
+  function startAim() {
+    const sc = state.activeScene;
+    const quick = !sc || sc.type === 'hotelOut';
+    state.aim = { sc, t: 0, quick, settle: quick ? 0.25 : state.tut ? 0.6 : 0.4 * S().sway, ph: Math.random() * 6, ox: 0, oy: 0, focus: 0, expo: 0, lock: 0, side: Math.random() < 0.5 ? -1 : 1 };
+    aimPose();
+    syncView();
+  }
+  function aimPose() {
+    const a = state.aim;
+    const left = Math.max(0, 1 - a.t / a.settle);
+    const moving = state.tut ? 0 : Math.min(1, Math.abs(state.vel) / 90);
+    const nerves = state.tut ? 0 : state.alert / 100;
+    // The reticle keeps drifting through the center; moving and nerves widen the drift.
+    const amp = state.tut ? 0.05 : S().easy ? 0.3 + 0.2 * moving : (0.55 + 0.6 * moving + 0.3 * nerves) * (0.6 + 0.4 * S().sway);
+    const sp = 4.2 * S().sway;
+    a.ox = a.side * left * 0.9 + Math.sin(a.t * sp + a.ph) * amp;
+    a.oy = Math.cos(a.t * sp * 0.5 + a.ph) * amp * 0.25 - left * 0.3;
+    const off = Math.hypot(a.ox, a.oy);
+    let f = Math.max(0, Math.min(1, 1.1 - off * 1.2));
+    if (!goodDist() && !a.quick) f = Math.min(f, 0.35);
+    a.focus = state.tut ? Math.max(f, 1 - left) : f;
+    a.expo = Math.max(-1, Math.min(1, a.side * left * 0.8 + Math.sin(a.t * 3 + a.ph) * 0.12 + (state.dist > SAFE_MAX ? -0.6 : 0)));
+  }
+  const sceneLimit = sc => S().easy ? Math.max(4.2, sc.peakEnd + 0.8) : 4.2;
+  // An auto shot that began inside the best moment is judged inside it.
+  function judgedTime(sc, a) {
+    if (a && a.auto && a.locked && sc.timer > sc.peakEnd) return sc.peakEnd;
+    return sc.timer;
+  }
+  function updateAim(dt) {
+    const a = state.aim;
+    if (!a) return;
+    a.t += dt;
+    if (photoBlock()) { state.aim = null; return; }
+    if (!a.sc && state.activeScene) { state.aim = null; return; }
+    if (a.sc && state.activeScene !== a.sc) { state.aim = null; return; }
+    aimPose();
+    const sc = a.sc;
+    if (a.quick) { if (a.t >= a.settle) fire(true); return; }
+    const limit = state.hotel ? sc.dur : sceneLimit(sc);
+    // Holding a camera up in the open draws a little attention.
+    if (!state.tut && !S().easy && !state.hidingItem && state.disguiseTimer <= 0) state.alert += dt * 3 * S().dmg;
+    if (a.lock > 0) { a.lock += dt; a.ox *= 0.6; a.oy *= 0.6; a.focus = 1; if (a.lock >= 0.15) fire(true); return; }
+    // On the beginner stage a camera raised in time always gets its lock.
+    const easyLock = S().easy && a.raised <= sc.peakEnd && a.t >= 0.6;
+    if (sc.timer >= sc.peakStart + 0.1 && (easyLock || (sc.timer <= sc.peakEnd && a.t >= a.settle * 0.8 && a.focus >= 0.8)) && goodDist() && !faceBlocked()) { sfx.focus(); a.lock = dt; return; }
+    if (state.tut) return;
+    // Give up waiting and shoot anyway.
+    const deadline = Math.min(Math.max(sc.peakEnd - 0.1, a.raised + 0.4), Math.max(sc.peakStart, a.raised) + 1.3);
+    if ((sc.timer >= deadline && a.t >= 0.3) || (!state.hotel && sc.timer + dt >= limit - 0.05) || (state.hotel && sc.timer + dt * 2 >= limit)) fire(true);
+  }
+
+  function snapPhoto(q) {
+    q = q || {};
     const hotel = state.hotel;
     const snap = document.createElement('canvas');
     snap.width = 240; snap.height = 240;
@@ -1546,12 +1809,23 @@
     const k = canvas.width / W;
     const cs = charScale();
     const size = Math.min(canvas.width, canvas.height, (hotel ? lerp(230, 150, closeness()) : lerp(250, 160, closeness())) * cs * k);
-    const focusX = (stageLayout().targetX + 14 * cs) * k;
-    const focusY = (groundAt() - 50 * cs) * k;
+    const focusX = (stageLayout().targetX + 14 * cs + (q.ox || 0) * 30 * cs) * k;
+    const focusY = (groundAt() - 50 * cs + (q.oy || 0) * 20 * cs) * k;
     const sx = Math.max(0, Math.min(canvas.width - size, focusX - size / 2));
     const sy = Math.max(0, Math.min(canvas.height - size, focusY - size / 2));
     draw(true);
-    sctx.drawImage(canvas, sx, sy, size, size, 0, 0, 240, 240);
+    const f = q.focus === undefined ? 1 : q.focus;
+    if (f < 0.75) {
+      // Shrinking and enlarging blurs the image in every browser.
+      const n = f < 0.45 ? 36 : 110;
+      const tiny = document.createElement('canvas');
+      tiny.width = tiny.height = n;
+      tiny.getContext('2d').drawImage(canvas, sx, sy, size, size, 0, 0, n, n);
+      sctx.imageSmoothingEnabled = true;
+      sctx.drawImage(tiny, 0, 0, n, n, 0, 0, 240, 240);
+    } else sctx.drawImage(canvas, sx, sy, size, size, 0, 0, 240, 240);
+    const e = q.expo || 0;
+    if (Math.abs(e) > 0.3) { sctx.fillStyle = e > 0 ? `rgba(255,255,255,${e * 0.3})` : `rgba(0,0,0,${-e * 0.4})`; sctx.fillRect(0, 0, 240, 240); }
     draw();
     return snap.toDataURL('image/jpeg', 0.8);
   }
@@ -1559,18 +1833,22 @@
   // Burst camera: several frames from one press; only the best one is kept.
   function burstFrame() {
     const b = state.burst, sc = b.sc;
-    const t = sc.timer;
+    const t = judgedTime(sc, b.q);
     const hidden = faceBlocked();
+    const part = partlyCovered();
     const timing = timingAt(sc, t);
-    const score = timing < NEAR_SCORE ? 0 : (hidden ? 0 : 1000) + timing + distanceScore();
+    // Later frames of a burst steady the focus a little.
+    const focus = goodDist() || b.q.locked ? Math.min(1, b.q.focus + b.count * 0.12) : b.q.focus;
+    const score = timing < BACK_SCORE ? 0 : (hidden ? 0 : 1000) + (part ? 0 : 200) + timing + distanceScore() + focus * 20;
     b.count++;
     b.next = BURST_GAP;
     shutterFx('0.4');
     if (!b.best || score > b.best.score || (score === 0 && b.best.score === 0)) {
-      b.best = { t, hidden, dist: state.dist, score, img: snapPhoto() };
+      const q = { ...b.q, focus, ox: b.q.ox * (1 - focus * 0.5), oy: b.q.oy * (1 - focus * 0.5) };
+      b.best = { t, hidden, part, q, dist: state.dist, score, img: snapPhoto(q) };
     }
     // Stop early on a clean peak shot, or once the moment has passed.
-    if (b.count >= b.max || (timing === 60 && !hidden) || t > sc.peakEnd) {
+    if (b.count >= b.max || (timing === 60 && !hidden && !part && focus >= 0.75) || t > sc.peakEnd || sc.timer > sc.peakEnd) {
       // A perfect first frame still gets the sound and flicker of a burst.
       if (b.count === 1) [110, 220].forEach(ms => setTimeout(() => { if (isPlaying()) shutterFx('0.3'); }, ms));
       endBurst();
@@ -1593,7 +1871,7 @@
     if (!b) return;
     b.next -= dt;
     const sc = b.sc;
-    const limit = state.hotel ? sc.dur : 4.2;
+    const limit = state.hotel ? sc.dur : sceneLimit(sc);
     if (state.activeScene !== sc || sc.timer + dt >= limit || state.turnState === 'look' ||
         (state.turnState === 'warn' && state.turnTimer - dt <= 0.3)) endBurst();
     else if (b.next <= 0) burstFrame();
@@ -1601,6 +1879,11 @@
 
   function takePhoto() {
     if (!isPlaying() || state.burst) return;
+    if (state.aim) {
+      // A second press shoots at once; ignore an accidental double tap.
+      if (state.aim.t > 0.2 && !state.tut) fire(false);
+      return;
+    }
     if (state.tut) {
       const step = TUT_STEPS[state.tut.step];
       if (step !== 'shoot') {
@@ -1617,15 +1900,26 @@
       showToast(`回復中... ${state.photoCool.toFixed(1)}s`);
       return;
     }
+    startAim();
+    if (state.aim.sc) state.aim.raised = state.aim.sc.timer;
+  }
+  function fire(auto) {
+    const a = state.aim;
+    state.aim = null;
     const sc = state.activeScene;
+    const q = { focus: a.focus, ox: a.ox, oy: a.oy, expo: a.expo, auto, raised: a.raised, locked: a.lock > 0 };
+    if (auto && a.lock > 0) { q.focus = 1; q.ox = q.oy = q.expo = 0; }
+    // Keep a back view recognizable.
+    if (sc && timingAt(sc, judgedTime(sc, q)) === BACK_SCORE) { q.focus = 0.7; q.ox *= 0.4; q.oy *= 0.4; }
+    if (a.quick && auto) { q.focus = goodDist() ? 1 : 0.6; q.ox = q.oy = q.expo = 0; }
     const decoy = sc && state.hotel && sc.type === 'hotelOut' && !state.hotel.couple.real;
     if (burstShots() > 1 && sc && !decoy) {
-      state.burst = { sc, max: burstShots(), count: 0, next: 0, best: null };
+      state.burst = { sc, q, max: burstShots(), count: 0, next: 0, best: null };
       burstFrame();
       return;
     }
     shutterFx('0.85');
-    commitPhoto(null);
+    commitPhoto({ t: sc ? judgedTime(sc, q) : 0, hidden: faceBlocked(), part: partlyCovered(), q, count: 0, img: snapPhoto(q) });
     syncView();
   }
 
@@ -1642,6 +1936,9 @@
     const wrong = isHotel && state.activeScene.type === 'hotelOut' && !hotel.couple.real;
     const fromCover = state.hidingItem === 'news';
     let retry = false;
+    const q = (frame && frame.q) || { focus: 1 };
+    let backShot = false, partCovered = false, qualityRate = 1;
+    const blur = q.focus < 0.45 ? 2 : q.focus < 0.75 ? 1 : 0;
 
     if (wrong) {
       isScene = false;
@@ -1652,7 +1949,7 @@
       sfx.spotted();
       if (hotel.wrong >= 2) { hotel.fled = true; caption = 'また人違い！本物は裏口から逃げた…'; }
       else caption = '人違い！本物が警戒し始めた…';
-      if (state.disguiseTimer <= 0) state.alert = Math.min(100, state.alert + 20);
+      if (state.disguiseTimer <= 0) state.alert = Math.min(100, state.alert + (S().easy ? 10 : 20));
     } else if (isScene) {
       const sc = state.activeScene;
       const t = frame ? frame.t : sc.timer;
@@ -1676,7 +1973,24 @@
       // Thrill bonus
       if (state.alert >= THRILL_ALERT && timingScore >= NEAR_SCORE && !faceHidden) thrillBonus = 20;
 
-      if (timingScore < NEAR_SCORE) {
+      if (S().easy && timingScore === BACK_SCORE && t < sc.peakStart) timingScore = 10; // beginners may retake an early shot
+      if (timingScore === BACK_SCORE) {
+        // Only the target's back is in frame: cheap and not usable as evidence.
+        backShot = true;
+        if (!faceHidden) { faceScore = 5; distScore = Math.round(distScore * 0.3); }
+      } else if (!faceHidden && timingScore >= NEAR_SCORE) {
+        partCovered = !!(frame && frame.part);
+        qualityRate = (blur === 2 ? BLUR_RATE : blur === 1 ? SOFT_RATE : 1) * (partCovered ? PART_RATE : 1);
+        if (blur === 2) { disguiseBonus = 0; thrillBonus = 0; }
+      }
+
+      if (sc.type === 'kiss' && t < sc.peakStart) {
+        // Shooting before the kiss startles them; the moment is lost.
+        state.shake = 0.3;
+        if (state.disguiseTimer <= 0) state.alert = Math.min(100, state.alert + 15);
+        timingScore = -EARLY_KISS_PENALTY; faceScore = 0; distScore = 0; faceHidden = false;
+        caption = '早すぎた！キスの前に撮ってしまった…';
+      } else if (timingScore < BACK_SCORE) {
         // A mistimed shot is worthless; if it was early, the chance is still open.
         retry = t < sc.peakStart;
         timingScore = 0; faceScore = 0; distScore = 0; faceHidden = false;
@@ -1687,15 +2001,21 @@
         }
       }
       else if (faceHidden) caption = `あーーーっ！${state.passer ? state.passer.say : '通行人邪魔！！'}`;
+      else if (timingScore === -EARLY_KISS_PENALTY) { /* caption already set */ }
+      else if (backShot) caption = t < sc.peakStart ? '焦った…後ろ姿しか写ってない' : '遅かった…背中を向けられた';
+      else if (blur === 2) caption = goodDist() ? '手が震えてピンボケに…' : '距離が合わずピンボケに…';
+      else if (partCovered) caption = '通行人がちょっと被った…';
       else if (disguiseBonus > 0) caption = 'まさかの展開…！バッチリ押さえた！';
       else if (thrillBonus > 0) caption = 'バレる寸前！命がけの1枚！';
       else if (isPeak && state.dist < RISK_LINE) caption = '超接近！ドアップの決定的瞬間！';
-      else if (isPeak) caption = 'ナイスタイミング！決定的な瞬間！';
+      else if (blur === 1) caption = '少し甘いけど、証拠にはなる';
+      else if (isPeak && state.activeScene.type === 'kiss') caption = 'キスの瞬間をバッチリ押さえた！';
+      else if (isPeak) caption = '顔クッキリ！証拠の瞬間バッチリ！';
       else caption = t < sc.peakStart ? 'もう少し引きつけたかった…' : 'ちょっと出遅れた…';
     } else {
       caption = S().theme === 'market' ? 'ただの通り。シャッター音だけ響いた…' : 'ただの夜道。シャッター音だけ響いた…';
       if (state.disguiseTimer <= 0) {
-        state.alert = Math.min(100, state.alert + Math.round(lerp(8, 18, closeness())));
+        state.alert = Math.min(100, state.alert + Math.round(lerp(8, 18, closeness()) * (S().easy ? 0.5 : 1)));
       }
     }
 
@@ -1703,12 +2023,13 @@
     const raw = timingScore + faceScore + distScore + disguiseBonus + thrillBonus;
     const isEvidence = timingScore >= NEAR_SCORE && !faceHidden;
     const coverRate = fromCover && isScene ? 0.7 : 1;
-    let total = wrong ? -WRONG_PENALTY : Math.round(raw * coverRate);
+    const earlyKiss = isScene && state.activeScene.type === 'kiss' && timingScore === -EARLY_KISS_PENALTY;
+    let total = wrong ? -WRONG_PENALTY : earlyKiss ? -EARLY_KISS_PENALTY : Math.round(raw * coverRate * qualityRate);
     let setBonus = 0, hotelRate = HOTEL_RATE;
     if (isHotel && !wrong) {
       const entering = state.activeScene.type === 'hotelIn';
       hotelRate = entering ? HOTEL_RATE : HOTEL_OUT_RATE;
-      total = Math.round(raw * hotelRate * coverRate);
+      total = Math.round(raw * hotelRate * coverRate * qualityRate);
       if (isEvidence) {
         if (entering) hotel.inShot = true;
         else {
@@ -1717,17 +2038,32 @@
         }
       }
       total += setBonus;
-      if (!isEvidence) { /* keep the miss caption */ }
+      if (!isEvidence || blur === 2) { /* keep the miss caption */ }
       else if (setBonus) caption = '出入りの2枚がそろった！完全な証拠だ！';
-      else if (entering) caption = 'ホテルに入る瞬間を押さえた！';
-      else caption = '出てきた！本物を見極めた！';
+      else if (entering) caption = place().inCap;
+      else caption = place().outCap;
     }
     const price = Math.round(Math.max(0, total) * G_PER_POINT * S().rate);
 
     const dataUrl = frame ? frame.img : snapPhoto();
     const burstCount = frame ? frame.count : 0;
 
+    let grade = 'D', look = '空振り';
+    if (wrong) look = '人違い';
+    else if (faceHidden) look = '通行人でNG';
+    else if (earlyKiss) look = 'キスの前';
+    else if (backShot) { grade = 'C'; look = '後ろ姿だけ'; }
+    else if (isEvidence) {
+      if (blur === 2) { grade = 'C'; look = 'ピンボケ'; }
+      else if (partCovered) { grade = 'B'; look = '通行人かぶり'; }
+      else if (blur === 1) { grade = 'B'; look = 'やや甘い'; }
+      else if (!isPeak) { grade = 'B'; look = 'タイミングずれ'; }
+      else if (state.dist < 95 || disguiseBonus || thrillBonus || setBonus) { grade = 'S'; look = '決定的瞬間'; }
+      else { grade = 'A'; look = '顔クッキリ'; }
+    }
+
     const photo = {
+      grade, look, qualityRate, backShot,
       id: Date.now() + Math.random(),
       time: state.time.toFixed(1),
       img: dataUrl,
@@ -1735,9 +2071,9 @@
       disguiseBonus, thrillBonus, faceHidden,
       timingScore, faceScore, distScore,
       hotel: isHotel && !wrong, wrong, setBonus, hotelRate, raw,
-      hotelTag: isHotel && !wrong ? (state.activeScene.type === 'hotelIn' ? 'ホテル 入' : 'ホテル 出') : '', coverRate, burstCount,
+      hotelTag: isHotel && !wrong ? `${place().name} ${state.activeScene.type === 'hotelIn' ? '入' : '出'}` : '', coverRate, burstCount,
       caption,
-      sceneLabel: wrong ? '人違いのカップル' : isHotel ? (state.activeScene.type === 'hotelIn' ? 'ホテルに入る2人' : 'ホテルを出る2人') : isScene ? state.activeScene.label : 'ただの街並み',
+      sceneLabel: wrong ? '人違いのカップル' : isHotel ? (state.activeScene.type === 'hotelIn' ? place().inName : place().outName) : isScene ? state.activeScene.label : 'ただの街並み',
       sold: !!state.tut
     };
     photos.push(photo);
@@ -1751,7 +2087,7 @@
       return;
     }
     addLog(`撮影: ${total}点 (T:${timingScore} F:${faceScore} D:${distScore} 変:${disguiseBonus} ス:${thrillBonus}${setBonus ? ' セット:' + setBonus : ''}) ${caption}`);
-    showToast(setBonus ? `【セットボーナス+${setBonus}】${total}点！ ${caption}` : `${isEvidence ? (photo.hotelTag ? `【${photo.hotelTag}】` : '【証拠】') : '【撮影】'}${burstCount > 1 ? `${burstCount}連写のベスト ` : ''}${total}点！ ${caption}`, 2400);
+    showToast(setBonus ? `【セットボーナス+${setBonus}】${total}点！ ${caption}` : `【${grade}・${look}】${burstCount > 1 ? `${burstCount}連写のベスト ` : ''}${total}点！ ${caption}`, 2400);
 
     if (retry) { updateHUD(); return; }
 
@@ -1788,11 +2124,11 @@
     fwd: ['1/4', '<b>「進む ▶」</b>を長押しして、ターゲットに近づこう。'],
     back: ['1/4', '近いほど高得点！でも近すぎると危険。<b>「◀ 戻る」</b>で少し離れよう。'],
     ready: ['2/4', 'いい感じ！ターゲットの様子に注目…'],
-    hide: ['2/4', '<b>「！」</b>は振り向く合図。下の<b>アイテム</b>をどれか押して隠れよう。'],
+    hide: ['2/4', '<b>「！」</b>は振り向く合図（本番では前に予兆も出るよ）。下の<b>アイテム</b>をどれか押して隠れよう。'],
     look: ['2/4', 'セーフ！やり過ごすと自動で出るよ。'],
     ready2: ['3/4', 'そろそろ何か起きそう…'],
     wait: ['3/4', 'まだ待って…<b>「★今だ！★」</b>が出たらチャンス！'],
-    shoot: ['3/4', '今だ！<b>「写真」</b>を押して撮影しよう。'],
+    shoot: ['3/4', '今だ！<b>「写真」</b>でカメラを構えよう。ピントが合うと自動でシャッターが切れるよ。'],
     hide2: ['4/4', '撮れた！でもシャッター音に気づかれた。また<b>アイテム</b>で隠れよう。'],
     look2: ['4/4', '完璧！残った秒数はすぐ使える。使い切ると回復待ちだよ。'],
     done: ['完了', 'これで準備OK！']
@@ -1810,7 +2146,7 @@
     if (step === 'back' || step === 'ready') { moveDir = 0; state.vel = 0; dragStartX = null; sfx.relief(); }
     if (step === 'hide') startWarn(1.6, false, false);
     if (step === 'wait') {
-      const sc = { ...SCENES_DEF[2], at: 0, state: 'active', timer: 0, peakStart: 1.6, peakEnd: 1e9 };
+      const sc = { ...SCENES.handoff, at: 0, state: 'active', timer: 0, peakStart: 1.6, peakEnd: 1e9 };
       state.scenes = [sc];
       state.activeScene = sc;
     }
@@ -1826,11 +2162,11 @@
       document.getElementById('resultTitle').textContent = 'チュートリアル完了！';
       document.getElementById('resultBody').innerHTML = `
         <div class="breakdown">
-          <div>本番では<b>証拠写真を4つ中3つ</b>集めればクリアです。</div>
+          <div>本番では<b>証拠写真を${EV_TOTAL}枚中${STAGES[0].need}枚</b>集めればクリアです。</div>
           <div>・ステージは全${STAGES.length}つ。クリアするたびに難しい依頼が届きます。</div>
           <div>・警戒度が100になると失敗。離れすぎても見失います。</div>
           <div>・<b>変装</b>すると${DISGUISE_DUR}秒間見つかりません。</div>
-          <div>・最後はホテルに入る・出る2人を狙おう。人違いに注意！</div>
+          <div>・最後はホテルに入る・出る2人を狙おう。1枚ずつ証拠になります。人違いに注意！</div>
           <div>・写真を売って${CURRENCY}を稼ぎ、ショップで道具を買えます。</div>
         </div>
         <button class="primary-btn" id="tutGo">本番をはじめる</button>
@@ -1956,14 +2292,32 @@
       if (!state.running) return;
     }
     updateBurst(dt);
+    updateAim(dt);
+    state.kasha = Math.max(0, state.kasha - dt);
+    const zid = zoneId();
+    if (zid !== state.zone) {
+      const first = !state.zone;
+      state.zone = zid;
+      renderItems();
+      if (zid) {
+        const z = ZONES[zid], nm = id => ITEMS_DEF.find(d => d.id === id).name;
+        addLog(`エリア: ${z.name}`);
+        if (!first) showToast(`${z.name}に入った　◎${nm(z.good)}${S().easy ? '' : `　△${nm(z.bad)}`}`, 2600);
+      }
+    }
 
     // Move smoothly
     const targetVel = moveDir * 115;
     state.vel += (targetVel - state.vel) * Math.min(1, dt * 10);
     state.dist = Math.max(25, Math.min(270, state.dist + state.vel * dt));
+    // Snowy streets are slippery: the gap keeps drifting on its own.
+    if (S().theme === 'snow' && !state.hotel && !state.tut) {
+      state.slip = (state.slip || 0) + dt;
+      state.dist += Math.sin(state.slip * 1.3) * 14 * dt;
+    }
 
     // Target changes pace now and then, so standing still is not always safe.
-    if (state.turnState === 'idle' && !state.activeScene && !state.hidingItem && !state.hotel) {
+    if (state.turnState === 'idle' && !state.activeScene && !state.hidingItem && !state.hotel && !state.signal) {
       state.paceTimer -= dt;
       if (state.paceTimer <= 0) {
         if (state.pace !== 0) {
@@ -1996,7 +2350,8 @@
     state.items.forEach(it => {
       if (state.hidingItem === it.id) {
         // Practice items drain slowly so they last through the lesson.
-        it.remain -= state.tut ? dt * it.max / 6 : dt;
+        const fit = fitOf(it.id);
+        it.remain -= state.tut ? dt * it.max / 6 : dt * (fit > 0 ? 0.8 : fit < 0 ? 1.2 : 1) * (S().easy ? 0.7 : 1);
         needRenderItems = true;
         if (it.remain <= 0) leaveCover('時間切れ');
       } else if (it.cooling) {
@@ -2018,7 +2373,24 @@
     const targetInside = !!state.hotel && (state.hotel.phase === 'wait' || state.hotel.phase === 'leave' || state.hotel.phase === 'gone' ||
       (state.hotel.phase === 'exit' && !state.hotel.couple.real));
 
-    if (!isTooFar && !state.hotel) {
+    // Red light: the target waits and the gap keeps closing.
+    if (state.signal) {
+      state.signal.t -= dt;
+      if (!state.hidingItem) state.dist = Math.max(25, state.dist - S().drift * dt);
+      if (state.signal.t <= 0) { state.signal = null; state.green = 1.5; addLog('青信号'); }
+    } else if (state.turnState === 'idle' && !state.activeScene && !state.hidingItem && !state.hotel && !state.aim) {
+      const sg = state.signals.find(x => !x.done && state.prog >= x.at);
+      if (sg) {
+        sg.done = true;
+        state.signal = { t: 3.2 };
+        state.pace = 0;
+        sfx.light();
+        addLog('赤信号で停止');
+      }
+    }
+    if (state.green > 0) state.green -= dt;
+
+    if (!isTooFar && !state.hotel && !state.signal) {
       state.prog += dt * PROG_SPEED;
       // The next scene waits until the player steps out of cover.
       if (state.hidingItem) {
@@ -2040,8 +2412,9 @@
 
     // Alert logic
     if (state.disguiseTimer <= 0) {
-      if (isTooClose && !state.hidingItem && !targetInside) state.alert += dt * 26;
-      else if (state.hidingItem) state.alert -= dt * currentItem().calm;
+      if (isTooClose && !state.hidingItem && !targetInside) state.alert += dt * (S().easy ? 14 : 26);
+      else if (state.hidingItem) { const fit = fitOf(state.hidingItem); state.alert -= dt * currentItem().calm * (fit > 0 ? 1.5 : fit < 0 ? 0.5 : 1); }
+      else if (blended()) state.alert -= dt * 6;
       else if (state.dist < RISK_LINE) {
         // Lingering close by steadily arouses suspicion.
         if (!targetInside) state.alert += dt * S().dmg * lerp(2, 6, (RISK_LINE - Math.max(SAFE_MIN, state.dist)) / (RISK_LINE - SAFE_MIN));
@@ -2050,12 +2423,15 @@
     }
 
     // Turn back
-    const exposed = !state.hidingItem && state.disguiseTimer <= 0;
+    const inCrowd = blended();
+    const exposed = !state.hidingItem && state.disguiseTimer <= 0 && !inCrowd && !state.crowdSafe;
     if (state.turnState === 'idle') {
-      if (!state.activeScene) state.turnTimer -= state.again ? dt : dt * state.persona.turn * S().turn * (1 + rampK()) * (state.dist < RISK_LINE ? 1.5 : 1);
+      if (!state.activeScene && !state.signal) state.turnTimer -= state.again ? dt : dt * state.persona.turn * S().turn * (1 + rampK()) * (state.dist < RISK_LINE ? 1.5 : 1);
     } else state.turnTimer -= dt;
-    if (state.turnState === 'idle' && state.turnTimer <= 0 && !state.activeScene && !state.hotel) {
-      const dur = Math.max(0.75, (1.4 - 0.3 * closeness() - 0.1 * Math.min(1, state.prog / TOTAL_PROG)) * S().warn);
+    if (state.turnState === 'idle' && state.turnTimer <= 0 && !state.activeScene && !state.hotel && !state.signal) {
+      startOmen();
+    } else if (state.turnState === 'omen' && state.turnTimer <= 0) {
+      const dur = Math.max(0.7, (1.4 - 0.3 * closeness() - 0.1 * Math.min(1, state.prog / TOTAL_PROG)) * S().warn * 0.85);
       startWarn(dur, !state.again && !state.feint && state.time > 8 && Math.random() < S().feint, false);
       addLog(state.again ? '二度見の予兆「！」' : '振り向き予兆「！」');
     } else if (state.turnState === 'warn' && state.turnTimer <= 0) {
@@ -2068,21 +2444,32 @@
       } else {
         state.turnState = 'look';
         state.turnTimer = S().look;
+        state.crowdSafe = inCrowd && state.disguiseTimer <= 0;
+        const fit = state.hidingItem ? fitOf(state.hidingItem) : 0;
         if (exposed) {
           getSpotted(1, '見られた！');
+        } else if (state.crowdSafe) {
+          sfx.relief();
+          addLog('通行人に紛れてやり過ごした');
+          showToast('通行人に紛れてやり過ごした！', 1400);
+        } else if (state.hidingItem && state.disguiseTimer <= 0 && fit < 0) {
+          state.alert += FIT_PENALTY;
+          addLog(`${ZONES[zoneId()].name}で${currentItem().name}は不自然 警戒+${FIT_PENALTY}`);
+          showToast(`${ZONES[zoneId()].name}で${currentItem().name}は怪しい… 警戒度+${FIT_PENALTY}`, 1800);
         } else if (state.hidingItem && state.disguiseTimer <= 0) {
           sfx.relief();
-          const gain = state.baited ? 0 : Math.min(DODGE_CAP - state.bonus, (state.closeCall ? DODGE_BONUS : 0) + (currentItem().bonus || 0));
+          const gain = state.baited ? 0 : Math.min(DODGE_CAP - state.bonus, (state.closeCall ? DODGE_BONUS : 0) + (currentItem().bonus || 0) + (fit > 0 ? FIT_BONUS : 0));
           if (gain) {
             state.bonus += gain;
             if (state.closeCall) state.dodges++;
-            const what = state.closeCall ? 'ギリギリ回避' : '自販機で回避';
+            const what = state.closeCall ? 'ギリギリ回避' : fit > 0 ? '自然に紛れた' : '自販機で回避';
             addLog(`${what} +${gain}点`);
-            showToast(`${state.closeCall ? 'ギリギリセーフ…！' : 'うまくやり過ごした！'} +${gain}点`, 1200);
+            showToast(`${state.closeCall ? 'ギリギリセーフ…！' : fit > 0 ? '景色に溶け込んだ！' : 'うまくやり過ごした！'} +${gain}点`, 1200);
           }
         }
       }
     } else if (state.turnState === 'look' && state.turnTimer <= 0) {
+      state.crowdSafe = false;
       state.turnState = 'idle';
       state.heard = false;
       state.turnTimer = nextTurnDelay();
@@ -2100,6 +2487,8 @@
     // Tension drives the heartbeat and vignette.
     let goal = state.alert / 100;
     if (state.disguiseTimer <= 0) {
+      if (state.turnState === 'omen') goal = Math.max(goal, 0.55);
+      if (state.signal) goal = Math.max(goal, 0.45);
       if (state.turnState === 'warn') goal = Math.max(goal, 0.75);
       if (state.turnState === 'look') goal = Math.max(goal, state.hidingItem ? 0.5 : 1);
       if (isTooClose && !state.hidingItem) goal = Math.max(goal, 0.6);
@@ -2111,7 +2500,13 @@
     state.beat += dt * (1.1 + state.tension * 1.5);
     if (state.beat >= 1) {
       state.beat -= 1;
-      if (state.tension > 0.25) sfx.beat(state.tension);
+      if (state.tension > 0.2 || (state.dist < RISK_LINE && state.disguiseTimer <= 0)) sfx.beat(Math.max(0.1, state.tension));
+    }
+    // Own footsteps grow louder up close and when nerves are high.
+    const walking = !state.hidingItem && (Math.abs(state.vel) > 20 || (!state.hotel && !state.activeScene && state.turnState === 'idle' && state.dist <= SAFE_MAX));
+    if (walking) {
+      state.step += dt * (Math.abs(state.vel) > 20 ? 3.4 : 2.3);
+      if (state.step >= 1) { state.step = 0; footstep(0.08 + 0.5 * Math.max(closeness(), state.alert / 80)); }
     }
     state.shake = Math.max(0, state.shake - dt);
     if (state.alert >= 100) {
@@ -2132,18 +2527,18 @@
       if (state.hotel) break;
       if (sc.state === 'wait' && state.prog >= sc.at - 6 && state.prog < sc.at) {
         state.hintShow = true;
-        if (sc.type === 'hotelIn') state.hintText = 'この先にホテルがある…';
+        if (sc.type === 'hotelIn') state.hintText = place().hint;
       }
-      if (sc.type === 'hotelIn' && sc.state === 'wait' && state.prog >= sc.at && state.turnState === 'idle' && !state.hidingItem) {
+      if (sc.type === 'hotelIn' && sc.state === 'wait' && state.prog >= sc.at && state.turnState === 'idle' && !state.hidingItem && !state.signal) {
         startHotel(sc);
         break;
       }
-      if (sc.state === 'wait' && state.prog >= sc.at && state.turnState === 'idle' && !state.hidingItem) {
+      if (sc.state === 'wait' && state.prog >= sc.at && state.turnState === 'idle' && !state.hidingItem && !state.signal) {
         sc.state = 'active';
         sc.timer = 0;
         const extra = state.disguiseTimer > 0 ? 0.8 : 0;
         sc.peakStart = 1.4 + (S().jitter ? (Math.random() * 2 - 1) * S().jitter : 0);
-        sc.peakEnd = sc.peakStart + peakLen(1.3) * (1 - rampK() * 0.4) + extra;
+        sc.peakEnd = sc.peakStart + peakLen(1.3) * (1 - rampK() * 0.4) + 0.3 + extra; // +0.3s to raise the camera
         state.again = false;
         if (S().ambush && Math.random() < S().ambush) ambushPass(sc);
         addLog(`決定的場面開始: ${sc.label}`);
@@ -2151,7 +2546,8 @@
       if (sc.state === 'active') {
         sc.timer += dt;
         state.activeScene = sc;
-        if (sc.timer >= 4.2) sc.state = 'done';
+        if (sc.type === 'kiss' && sc.timer >= sc.peakStart) sc.label = 'キスした！';
+        if (sc.timer >= sceneLimit(sc)) sc.state = 'done';
       }
     }
 
@@ -2161,6 +2557,8 @@
       state.passActive = true;
       state.passer = nextPasser();
       state.passX = -30;
+      // Some people come the other way.
+      if (Math.random() < 0.35) { state.passer = { ...state.passer, dir: -1 }; state.passX = W + 30; }
     }
     if (state.passActive) {
       const dir = state.passer.dir || 1;
@@ -2181,8 +2579,8 @@
     if (state.prog >= TOTAL_PROG || (state.hotel && state.hotel.phase === 'done')) {
       state.prog = TOTAL_PROG;
       const evCount = evidenceCount();
-      if (evCount >= 3) finishGame(true, '依頼完了！');
-      else finishGame(false, `証拠写真不足（${evCount}/3枚）`);
+      if (evCount >= S().need) finishGame(true, '依頼完了！');
+      else finishGame(false, `証拠写真不足（${evCount}/${S().need}枚）`);
     }
 
     updateHUD();
@@ -2202,7 +2600,7 @@
     document.getElementById('btnQuit').disabled = !state.running;
     document.getElementById('hudDist').textContent = Math.round(state.dist);
     const ev = evidenceCount();
-    document.getElementById('hudEv').textContent = `${ev}/4`;
+    document.getElementById('hudEv').textContent = `${ev}/${EV_TOTAL}`;
     document.getElementById('hudProg').textContent = `${Math.min(100, Math.round(state.prog))}%`;
     document.getElementById('hudBest').textContent = bestScore;
     document.getElementById('hudMoney').textContent = fmtMoney(totalMoney);
@@ -2221,18 +2619,21 @@
     const block = photoBlock();
     bp.classList.toggle('locked', !!block && !!block.locked);
     bp.classList.toggle('cool', block ? !block.locked : state.photoCool > 0);
-    const bpText = state.burst ? `連写 ${state.burst.count}/${state.burst.max}` : block ? block.label : state.photoCool > 0 ? `${state.photoCool.toFixed(1)}s` : burstShots() > 1 ? `${burstShots()}連写` : '写真';
+    bp.classList.toggle('aim', !!state.aim);
+    document.getElementById('stageWrap').classList.toggle('aiming', !!state.aim);
+    const bpText = state.aim ? 'カシャッ' : state.burst ? `連写 ${state.burst.count}/${state.burst.max}` : block ? block.label : state.photoCool > 0 ? `${state.photoCool.toFixed(1)}s` : burstShots() > 1 ? `${burstShots()}連写` : '写真';
     if (bp.textContent !== bpText) bp.textContent = bpText;
     const asc = state.activeScene;
-    bp.classList.toggle('ready', !!asc && !block && state.photoCool <= 0 && asc.type !== 'hotelOut' && asc.timer >= asc.peakStart && asc.timer <= asc.peakEnd);
+    bp.classList.toggle('ready', !!asc && !state.aim && !block && state.photoCool <= 0 && asc.type !== 'hotelOut' && asc.timer >= asc.peakStart && asc.timer <= asc.peakEnd);
 
+    document.getElementById('btnBack').classList.toggle('guide', isPlaying() && !!state.signal && !state.hidingItem);
     document.getElementById('btnFwd').classList.toggle('guide', isPlaying() && !!state.hotel && state.hotel.phase === 'wait' && state.dist >= RISK_LINE);
     const urgent = isPlaying() && state.turnState !== 'idle' && !state.hidingItem && state.disguiseTimer <= 0;
     state.items.forEach(it => itemEls[it.id].btn.classList.toggle('urgent', urgent && !it.cooling));
 
     const bd = document.getElementById('btnDisguise');
     const canDisguise = state.disguisesLeft > 0 && state.disguiseTimer <= 0;
-    bd.classList.toggle('glow', state.hintShow && !state.hotel && canDisguise);
+    bd.classList.toggle('glow', (state.hintShow || state.turnState === 'omen') && !state.hotel && canDisguise);
     bd.classList.toggle('active', state.disguiseTimer > 0);
     bd.classList.toggle('used', !canDisguise && state.disguiseTimer <= 0);
     const adTag = needsAdForDisguise() && canDisguise ? '<span class="ad-badge">AD</span>' : '';
@@ -2250,15 +2651,25 @@
     let kind = '', main = '', sub = '', pct = 0;
     const exposed = !state.hidingItem && state.disguiseTimer <= 0;
     if (state.running) {
-      if (state.turnState === 'warn' && state.disguiseTimer <= 0) {
+      if (state.turnState === 'omen' && state.disguiseTimer <= 0) {
+        kind = 'omen'; [main, sub] = OMENS[state.omen];
+        if (!exposed) sub = 'このまま様子を見よう';
+      } else if (state.turnState === 'warn' && state.disguiseTimer <= 0) {
         kind = exposed ? 'warn' : 'safe';
         main = exposed ? '！ 隠れろ！' : '隠れた！このまま待とう';
+        if (exposed && blended()) { kind = 'blend'; main = '通行人に紛れろ！'; }
         sub = h && h.phase === 'glance' ? '周囲を確認中…このあと撮影できる' : state.heard ? '今の音は…？' : state.again ? 'また振り向きそう！' : 'ターゲットが振り向きそう';
         pct = Math.max(0, state.turnTimer / state.warnDur);
       } else if (state.turnState === 'look' && state.disguiseTimer <= 0) {
         kind = state.spotted ? 'warn' : 'safe';
         main = state.spotted ? '誰だ！？ 見つかった！' : '…気のせいか？';
         sub = h && h.phase === 'glance' ? 'このあと撮影できる' : state.spotted ? 'しばらく撮影できない' : 'うまくやり過ごした';
+        if (state.crowdSafe) { kind = 'blend'; sub = '通行人に紛れてやり過ごした'; }
+      } else if (state.aim && sc) {
+        const a = state.aim;
+        kind = a.lock > 0 ? 'safe' : 'event';
+        main = a.lock > 0 ? 'ピントOK！' : 'ファインダー';
+        sub = state.tut ? '' : a.quick ? '' : !goodDist() ? (state.dist > SAFE_MAX ? '遠すぎる！「進む ▶」' : '近すぎる！「◀ 戻る」') : sc.timer < sc.peakStart ? '顔が見えるのを待とう…' : faceBlocked() ? '通行人が邪魔…' : 'ピント合わせ中…止まると安定';
       } else if (sc) {
         const peak = sc.type !== 'hotelOut' && sc.timer >= sc.peakStart && sc.timer <= sc.peakEnd;
         kind = peak ? 'peak' : sc.type === 'hotelOut' ? 'info' : 'event';
@@ -2266,6 +2677,10 @@
         sub = block ? block.why : state.photoCool > 0 ? `カメラ準備中…あと${state.photoCool.toFixed(1)}秒` : sc.type === 'hotelOut' ? '本物の2人だけを撮れ！' : '';
       } else if (state.dist > SAFE_MAX && !h) {
         kind = 'warn'; main = `見失うまで${Math.max(0, S().lost - state.lostTimer).toFixed(1)}秒！`; sub = '「進む ▶」で近づこう';
+      } else if (state.signal) {
+        kind = 'warn'; main = '赤信号！距離が詰まる！';
+        sub = state.hidingItem ? '隠れて青になるのを待とう' : '「◀ 戻る」で距離を保とう';
+        pct = state.signal.t / 3.2;
       } else if (state.dist < SAFE_MIN && !(h && h.phase === 'wait')) {
         kind = 'warn'; main = '近すぎる！'; sub = '「◀ 戻る」で離れよう';
       } else if (state.hintShow) {
@@ -2277,6 +2692,10 @@
         }
       } else if (!state.tut && state.time < 3) {
         kind = 'hint'; main = `ステージ${state.stageIdx + 1}　${S().name}`; sub = S().desc;
+      } else if (state.green > 0) {
+        kind = 'safe'; main = '青信号。尾行再開！';
+      } else if (blended() && state.disguiseTimer <= 0) {
+        kind = 'blend'; main = '通行人に紛れている'; sub = '今なら見られても気づかれない';
       } else if (state.pace !== 0 && !h && !state.hidingItem) {
         kind = 'event'; main = state.pace > 0 ? 'ターゲットが早歩き！' : 'ターゲットがゆっくり…';
       }
@@ -2356,6 +2775,8 @@
     detective: { skin: '#f6c99f', hair: '#3b2416', coat: '#d99a3d', dark: '#a86a22', pants: '#3f3a4a', shoes: '#2a1a10', hat: 'fedora', hatCol: '#7a4a24', band: '#2a1a10', long: true },
     disguise: { skin: '#f6c99f', hair: '#3b2416', coat: '#a855f7', dark: '#7e22ce', pants: '#e5e7eb', shoes: '#f43f5e', hat: 'beret', hatCol: '#facc15', glasses: true, mustache: true, long: true },
     target: { skin: '#eab48a', hair: '#111827', coat: '#3b82f6', dark: '#1d4ed8', pants: '#1e3a8a', shoes: '#111827', suit: true, glasses: true, tie: '#fbbf24' },
+    targetF: { skin: '#f3c9a8', hair: '#111827', coat: '#3b82f6', dark: '#1d4ed8', pants: '#1e3a8a', shoes: '#111827', suit: true, glasses: true, tie: '#fbbf24', longHair: true, female: true },
+    partnerM: { skin: '#d9a074', hair: '#c2410c', coat: '#ec4899', dark: '#be185d', pants: '#312e81', shoes: '#831843', hat: 'cap', hatCol: '#9a3412' },
     partner: { skin: '#f8d0b0', hair: '#c2410c', coat: '#ec4899', dark: '#be185d', pants: '#312e81', shoes: '#831843', longHair: true, long: true },
     partner2: { skin: '#d9a074', hair: '#9ca3af', coat: '#14b8a6', dark: '#0f766e', pants: '#334155', shoes: '#111827', hat: 'cap', hatCol: '#334155', mustache: true },
     passerby: { skin: '#e8b894', hair: '#4b5563', coat: '#94a3b8', dark: '#64748b', pants: '#475569', shoes: '#1f2937', suit: true, bald: true, wide: 3 }
@@ -2377,16 +2798,27 @@
   }
 
   // Each stage dresses the couple differently; sunglasses, bag and red hair stay the same.
-  STAGES.forEach(d => {
-    d.lookT = { ...LOOKS.target, ...(d.target || {}) };
-    d.lookP = { ...LOOKS.partner, ...(d.partner || {}) };
+  // Some runs follow a woman; her partner is then a man with the same red hair.
+  function dressCouple(d, female) {
+    const base = female ? LOOKS.targetF : LOOKS.target;
+    d.lookT = { ...base, ...(d.target || {}) };
+    d.lookP = female ? { ...LOOKS.partnerM, coat: (d.partner || {}).coat || LOOKS.partnerM.coat, dark: (d.partner || {}).dark || LOOKS.partnerM.dark } : { ...LOOKS.partner, ...(d.partner || {}) };
     d.lookA = { ...d.lookT, angry: true };
-  });
+  }
+  [STAGE_BASE, ...STAGES].forEach(d => dressCouple(d, false));
   const targetLook = () => S().lookT;
   const partnerLook = () => S().lookP;
 
   function drawHead(L) {
     const y = -72;
+    if (L.back) {
+      oval(-12, y + 2, 2.6, 3.4, L.skin, 1.2); oval(12, y + 2, 2.6, 3.4, L.skin, 1.2);
+      oval(0, y, 12, 13, L.skin);
+      if (L.longHair) rrect(-13, y - 13, 26, 34, 11, L.hair, 1.4);
+      else { ctx.beginPath(); ctx.ellipse(0, y - 2, 12.8, 12, 0, Math.PI * 0.92, Math.PI * 2.08); ctx.quadraticCurveTo(0, y + 16, -12.4, y + 1); ctx.closePath(); shape(L.hair, 1.4); }
+      line(-4, y - 8, -5, y + 4, 'rgba(255,255,255,0.15)', 1.5);
+      return;
+    }
     if (L.longHair) rrect(-14, y - 8, 16, 30, 7, L.hair);
     oval(0, y, 12, 13, L.skin);
     // hair
@@ -2437,6 +2869,7 @@
     const sw = Math.sin(ph) * walk;
     const bob = -Math.abs(Math.cos(ph)) * 1.8 * walk + Math.sin(state.time * 2.5 + x) * 0.5;
     const wd = L.wide || 0;
+    if (o.back) L = { ...L, back: true, suit: false };
     ctx.save();
     ctx.translate(x, y); ctx.scale(s * dir, s);
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
@@ -2481,6 +2914,7 @@
     if (o.pose === 'phone') { hx = -3; hy = -66; }
     if (o.pose === 'camera') { hx = 14; hy = -47; }
     if (o.umbrella) { hx = 10; hy = -46; }
+    if (o.pose === 'text') { hx = 15; hy = -52; }
     if (o.pose === 'phone') {
       limb(3, -52, 8, -47, L.coat, 6); limb(8, -47, hx, hy, L.coat, 6);
       rrect(-7, -77, 6, 14, 2, '#0f172a', 1);
@@ -2503,6 +2937,10 @@
       line(hx, hy, hx, -92, OUTLINE, 2);
       ctx.beginPath(); ctx.moveTo(hx - 26, -88); ctx.quadraticCurveTo(hx, -122, hx + 26, -88); ctx.closePath(); shape(o.umbrella);
       line(hx, -104, hx - 9, -89, 'rgba(0,0,0,0.3)', 1.2); line(hx, -104, hx + 9, -89, 'rgba(0,0,0,0.3)', 1.2);
+    }
+    if (o.pose === 'text') {
+      rrect(hx - 1, hy - 12, 7, 13, 1.5, '#0f172a', 1);
+      rrect(hx + 0.5, hy - 10.5, 4, 9, 1, '#7dd3fc', 0);
     }
     oval(hx, hy, 3.8, 3.8, L.skin, 1.2);
     ctx.restore();
@@ -2618,12 +3056,14 @@
     ctx.shadowColor = hc[2]; ctx.shadowBlur = 12;
     ctx.strokeStyle = hc[2]; ctx.lineWidth = 2; ctx.stroke();
     ctx.fillStyle = hc[3]; ctx.font = '900 17px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('HOTEL', 0, -127);
+    ctx.font = `900 ${place().sign.length > 4 ? 12 : 17}px sans-serif`;
+    ctx.fillText(place().sign, 0, -127);
     ctx.restore();
     ctx.restore();
   }
 
   // Returns the lead character's look, or null when nobody is drawn by the caller.
+  const k1Done = h => h.t >= 0.8;
   function drawHotelPeople(targetX, footY, cs) {
     const h = state.hotel;
     const gap = 34 * cs;
@@ -2634,6 +3074,7 @@
     const pair = (ax, bx, dirA, dirB, alpha, size, walk) => {
       ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
       const o = { walk, phase: state.time * 9 };
+      if (h.phase === 'enter' && k1Done(h) && showsBack(state.activeScene)) o.back = true;
       drawPerson(bx, footY, cs * size, dirB, mate, { ...o, phase: o.phase + 2 });
       drawPerson(ax, footY, cs * size, dirA, lead, { ...o, briefcase: bag });
       ctx.restore();
@@ -2644,7 +3085,8 @@
       carry = lead;
     } else if (h.phase === 'enter') {
       const k = Math.min(1, h.t / 0.8);
-      pair(targetX, targetX + gap + (1 - k) * 30, 1, k < 1 ? -1 : 1, 1, 1, k < 1 ? 0.8 : 0);
+      const facing = k >= 1 && state.activeScene && !showsBack(state.activeScene);
+      pair(targetX, targetX + gap + (1 - k) * 30, facing ? -1 : 1, k < 1 || facing ? -1 : 1, 1, 1, k < 1 ? 0.8 : 0);
     } else if (h.phase === 'goingIn') {
       const k = Math.min(1, h.t / 0.8);
       pair(lerp(targetX, doorX - 8, k), lerp(targetX + gap, doorX + 10, k), 1, -1, 1 - k, 1 - k * 0.15, 0.8);
@@ -2665,7 +3107,10 @@
     market: { sky: ['#3b2a6b', '#c2566b', '#f6a04d'], b: ['#8a4a6e', '#6b3a55', '#4a2a3a'], win: ['rgba(253,186,116,0.25)', 'rgba(253,186,116,0.3)', ''], walk: ['#6b5560', '#85707a'], road: ['#3b2f3a', '#241c26'], orb: '#ffd27a', tall: 0.7 },
     rain: { sky: ['#0b1420', '#1f3044', '#3d5468'], b: ['#2c3e52', '#1e2c3e', '#131d2b'], win: ['rgba(186,230,253,0.16)', 'rgba(186,230,253,0.28)', 'rgba(224,242,254,0.3)'], walk: ['#334155', '#475569'], road: ['#1b2533', '#0b111a'], tall: 1.35, wet: true },
     neon: { sky: ['#12041f', '#3b0d4f', '#8a1c6b'], b: ['#3d1458', '#2a0e40', '#170826'], win: ['rgba(244,114,182,0.25)', 'rgba(34,211,238,0.3)', 'rgba(250,204,21,0.3)'], walk: ['#3b2a52', '#4f3a6b'], road: ['#1f1430', '#0e0818'], wet: true },
-    port: { sky: ['#02060d', '#0a1a2a', '#17384a'], b: ['#10283a', '#0c1e2c', '#0a1620'], win: ['rgba(125,211,252,0.2)', '', ''], walk: ['#2f3a40', '#3f4b52'], road: ['#1a2226', '#0c1114'], orb: '#e2e8f0' }
+    port: { sky: ['#02060d', '#0a1a2a', '#17384a'], b: ['#10283a', '#0c1e2c', '#0a1620'], win: ['rgba(125,211,252,0.2)', '', ''], walk: ['#2f3a40', '#3f4b52'], road: ['#1a2226', '#0c1114'], orb: '#e2e8f0' },
+    dawn: { sky: ['#1e3a8a', '#7c6a9a', '#fbbf24'], b: ['#6b5b7a', '#4c4258', '#332c3d'], win: ['rgba(253,186,116,0.2)', 'rgba(253,224,140,0.3)', 'rgba(253,224,140,0.25)'], walk: ['#5b5566', '#6f6878'], road: ['#2f2a38', '#1c1924'], orb: '#fde68a', tall: 0.6 },
+    snow: { sky: ['#0f172a', '#334155', '#64748b'], b: ['#475569', '#334155', '#1e293b'], win: ['rgba(226,232,240,0.2)', 'rgba(226,232,240,0.3)', 'rgba(253,224,140,0.3)'], walk: ['#cbd5e1', '#e2e8f0'], road: ['#475569', '#334155'], tall: 1.2 },
+    festival: { sky: ['#0c0a1e', '#2e1065', '#7c2d12'], b: ['#3b1d4a', '#2a1536', '#1a0d24'], win: ['rgba(251,191,36,0.3)', 'rgba(251,191,36,0.35)', 'rgba(251,191,36,0.4)'], walk: ['#4a3a3a', '#5c4848'], road: ['#2a1f22', '#160f12'], wet: false }
   };
   const NEON = ['#f472b6', '#22d3ee', '#facc15', '#a78bfa', '#4ade80'];
   const SIGNS = ['BAR', 'CAFE', 'CLUB', '24H', 'LIVE'];
@@ -2702,6 +3147,27 @@
         ctx.fillStyle = NEON[Math.floor(hash(i + 17) * NEON.length)]; ctx.globalAlpha = 0.45; ctx.fillRect(x + 60 * cs, y + 10 * cs, 7 * cs, 50 * cs);
         ctx.restore();
       });
+    } else if (theme === 'festival') {
+      const ly = base - 124 * cs;
+      ctx.fillStyle = 'rgba(40,20,30,0.7)'; ctx.fillRect(-10, ly, w + 20, 1.5);
+      each(w, scroll, 0.9, 38 * cs, (x, i) => oval(x, ly + 8 * cs, 6 * cs, 8 * cs, i % 2 ? '#ef4444' : '#fbbf24', 1));
+      each(w, scroll, 0.75, 96 * cs, (x, i) => {
+        const top = base - 70 * cs;
+        ctx.fillStyle = '#3f2a1d'; ctx.fillRect(x, top, 80 * cs, 70 * cs);
+        const col = ['#b91c1c', '#1d4ed8', '#15803d'][Math.floor(hash(i + 3) * 3)];
+        for (let k = 0; k < 8; k++) { ctx.fillStyle = k % 2 ? '#f8fafc' : col; ctx.fillRect(x + k * 10 * cs, top - 2, 10 * cs + 0.5, 14 * cs); }
+        ctx.fillStyle = '#fde68a'; ctx.fillRect(x + 10 * cs, base - 40 * cs, 60 * cs, 40 * cs);
+        ctx.fillStyle = '#7c2d12'; ctx.font = `900 ${11 * cs}px sans-serif`; ctx.textAlign = 'center';
+        ctx.fillText(['やきそば', 'かき氷', 'たこ焼', '金魚'][((i % 4) + 4) % 4], x + 40 * cs, base - 46 * cs);
+      });
+    } else if (theme === 'dawn') {
+      each(w, scroll, 0.75, 110 * cs, (x, i) => {
+        const top = base - (60 + hash(i + 4) * 20) * cs;
+        ctx.fillStyle = ['#d6c7b0', '#c7b8a6', '#b9c4c0'][Math.floor(hash(i + 8) * 3)]; ctx.fillRect(x, top, 90 * cs, base - top);
+        poly([x - 6 * cs, top, x + 45 * cs, top - 26 * cs, x + 96 * cs, top], ['#7f1d1d', '#1e3a8a', '#44403c'][Math.floor(hash(i + 2) * 3)], 0);
+        ctx.fillStyle = hash(i) > 0.5 ? 'rgba(253,224,140,0.6)' : 'rgba(30,41,59,0.7)'; ctx.fillRect(x + 12 * cs, top + 14 * cs, 20 * cs, 18 * cs);
+        ctx.fillStyle = '#3f2a1d'; ctx.fillRect(x + 58 * cs, base - 34 * cs, 20 * cs, 34 * cs);
+      });
     } else if (theme === 'port') {
       const sea = base - 46 * cs;
       ctx.fillStyle = '#0b2233'; ctx.fillRect(-10, sea, w + 20, 46 * cs);
@@ -2730,6 +3196,29 @@
       });
     }
   }
+  function drawSnow(w, h) {
+    const t = state.time || 0;
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    for (let i = 0; i < 50; i++) {
+      const y = ((hash(i + 90) * h + t * (40 + hash(i) * 40)) % (h + 10)) - 5;
+      const x = (hash(i + 300) * w + Math.sin(t + i) * 12 + w) % w;
+      ctx.fillRect(x, y, 2.5, 2.5);
+    }
+  }
+  function drawFireworks(w, gy) {
+    const t = state.time || 0;
+    for (let k = 0; k < 3; k++) {
+      const cyc = (t * 0.45 + k * 0.37) % 1;
+      if (cyc > 0.55) continue;
+      const cx = w * (0.15 + hash(k + 40) * 0.7), cy = gy * (0.15 + hash(k + 60) * 0.3), r = cyc * 90, a = 1 - cyc / 0.55;
+      ctx.strokeStyle = ['#fbbf24', '#f472b6', '#67e8f9'][k]; ctx.globalAlpha = a; ctx.lineWidth = 2;
+      for (let j = 0; j < 14; j++) {
+        const an = j / 14 * Math.PI * 2;
+        ctx.beginPath(); ctx.moveTo(cx + Math.cos(an) * r * 0.8, cy + Math.sin(an) * r * 0.8); ctx.lineTo(cx + Math.cos(an) * r, cy + Math.sin(an) * r); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
   function drawRain(w, h) {
     const t = state.time || 0;
     ctx.strokeStyle = 'rgba(186,215,240,0.35)'; ctx.lineWidth = 1; ctx.beginPath();
@@ -2745,10 +3234,11 @@
     const sky = ctx.createLinearGradient(0, 0, 0, gy);
     sky.addColorStop(0, T.sky[0]); sky.addColorStop(0.6, T.sky[1]); sky.addColorStop(1, T.sky[2]);
     ctx.fillStyle = sky; ctx.fillRect(-10, -10, w + 20, gy + 10);
-    if (theme === 'city' || theme === 'port') {
+    if (theme === 'city' || theme === 'port' || theme === 'festival') {
       ctx.fillStyle = 'rgba(255,255,255,0.5)';
       for (let i = 0; i < 24; i++) ctx.fillRect(hash(i) * w, hash(i + 50) * gy * 0.6, 1.5, 1.5);
     }
+    if (theme === 'festival') drawFireworks(w, gy);
     if (theme === 'city') {
       oval(w * 0.24, gy * 0.36, 16 * cs, 16 * cs, '#f1e7c8', 0);
       oval(w * 0.24 + 7 * cs, gy * 0.36 - 4 * cs, 14 * cs, 14 * cs, '#121733', 0);
@@ -2781,12 +3271,12 @@
     else {
       layer(0.15, 46, 110, 110, T.b[0], T.win[0], 11, false);
       layer(0.4, 62, 80, 90, T.b[1], T.win[1], 23, true);
-      if (theme !== 'market') layer(0.75, 90, 50, 80, T.b[2], T.win[2], 37, true);
+      if (theme !== 'market' && theme !== 'festival' && theme !== 'dawn') layer(0.75, 90, 50, 80, T.b[2], T.win[2], 37, true);
     }
     drawProps(theme, base, w, scroll, cs);
     // street lamps
     const ls = 190 * cs, lo = scroll % ls;
-    for (let x = -lo + ls * 0.5; theme !== 'market' && x < w + 40; x += ls) {
+    for (let x = -lo + ls * 0.5; theme !== 'market' && theme !== 'festival' && x < w + 40; x += ls) {
       const lh = 120 * cs;
       const g = ctx.createRadialGradient(x + 10 * cs, base - lh, 0, x + 10 * cs, base - lh, 46 * cs);
       g.addColorStop(0, 'rgba(253,224,140,0.45)'); g.addColorStop(1, 'rgba(253,224,140,0)');
@@ -2822,6 +3312,104 @@
     }
   }
 
+  // Street furniture that tells the player which place they are in.
+  function drawZone(id, base, scroll, cs, w) {
+    const u = cs;
+    each(w, scroll, 1, 150 * u, (x0, i) => {
+      const x = x0 + 40 * u;
+      ctx.save(); ctx.translate(x, base); ctx.scale(u, u); ctx.globalAlpha = 0.85; ctx.lineJoin = 'round';
+      if (id === 'station') {
+        if (i % 2 === 0) {
+          rrect(-1.5, -120, 3, 120, 1, '#64748b', 0);
+          rrect(-24, -124, 48, 16, 2, '#f8fafc', 1.2);
+          ctx.fillStyle = '#16a34a'; ctx.fillRect(-24, -112, 48, 4);
+          ctx.fillStyle = '#0f172a'; ctx.font = '900 9px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('えきまえ', 0, -114);
+        }
+        rrect(30, -14, 40, 4, 1, '#92400e', 1); rrect(34, -10, 3, 10, 0, '#334155', 0); rrect(63, -10, 3, 10, 0, '#334155', 0);
+      } else if (id === 'homes') {
+        ctx.fillStyle = '#57534e'; ctx.fillRect(-40, -26, 110, 26);
+        ctx.fillStyle = 'rgba(0,0,0,0.25)'; for (let k = 0; k < 3; k++) ctx.fillRect(-40, -26 + k * 9, 110, 1.5);
+        for (let k = 0; k < 6; k++) ctx.fillRect(-40 + k * 20, -26, 1.5, 26);
+        oval(50, -34, 16, 12, '#166534', 1);
+        rrect(-20, -40, 12, 10, 2, '#b91c1c', 1); rrect(-15, -30, 2, 6, 0, '#334155', 0);
+      } else if (id === 'office') {
+        ctx.fillStyle = 'rgba(2,6,15,0.55)'; ctx.fillRect(-40, -200, 90, 200);
+        ctx.fillStyle = 'rgba(148,163,184,0.25)'; for (let k = 0; k < 4; k++) ctx.fillRect(-34 + k * 22, -200, 3, 200);
+        rrect(10, -18, 22, 18, 1, '#8a6238', 1); rrect(14, -32, 16, 14, 1, '#a87a48', 1);
+      } else if (id === 'park') {
+        rrect(-4, -70, 8, 70, 1, '#5b3a22', 1);
+        oval(0, -84, 26, 24, '#14532d', 1.2); oval(-14, -74, 16, 14, '#166534', 0); oval(12, -90, 14, 12, '#15803d', 0);
+        ctx.fillStyle = '#475569'; ctx.fillRect(24, -16, 80, 2); for (let k = 0; k < 8; k++) ctx.fillRect(26 + k * 11, -20, 2, 20);
+      } else if (id === 'shops') {
+        rrect(0, -22, 44, 22, 1, '#78350f', 1);
+        for (let k = 0; k < 5; k++) oval(6 + k * 8, -25, 4, 4, ['#ef4444', '#f97316', '#84cc16'][k % 3], 0.8);
+      } else if (id === 'alley') {
+        rrect(-1, -100, 2, 100, 0, '#334155', 0);
+        oval(0, -96, 9, 12, '#dc2626', 1.2);
+        ctx.fillStyle = '#fff'; ctx.font = '900 9px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('酒', 0, -93);
+        rrect(30, -20, 24, 20, 1, '#ca8a04', 1); rrect(32, -36, 20, 16, 1, '#a16207', 1);
+      } else if (id === 'depot') {
+        rrect(-20, -24, 24, 24, 1, '#78552f', 1.2); line(-20, -24, 4, 0, '#3f2a14', 1.5);
+        rrect(8, -30, 18, 30, 3, '#1e40af', 1.2); rrect(28, -30, 18, 30, 3, '#991b1b', 1.2);
+      }
+      ctx.restore();
+    });
+  }
+  function drawSignal(x, base, cs, red) {
+    ctx.save(); ctx.translate(x, base); ctx.scale(cs, cs);
+    rrect(-2.5, -140, 5, 140, 1, '#64748b', 1);
+    rrect(-11, -150, 22, 40, 4, '#1f2937', 1.5);
+    rrect(-8, -147, 16, 16, 2, red ? '#ef4444' : '#3f1d1d', 0);
+    rrect(-8, -129, 16, 16, 2, red ? '#123b33' : '#2dd4bf', 0);
+    ctx.fillStyle = '#fff';
+    const y = red ? -139 : -121;
+    oval(0, y - 4.5, 1.8, 1.8, '#fff', 0);
+    line(0, y - 2, 0, y + 2, '#fff', 2.4);
+    line(0, y + 2, red ? -1.5 : -4, y + 6, '#fff', 1.8); line(0, y + 2, red ? 1.5 : 4, y + 6, '#fff', 1.8);
+    ctx.restore();
+  }
+  function brackets(cx, cy, hw, hh, c) {
+    ctx.beginPath();
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => { ctx.moveTo(cx + a * (hw - c), cy + b * hh); ctx.lineTo(cx + a * hw, cy + b * hh); ctx.lineTo(cx + a * hw, cy + b * (hh - c)); });
+    ctx.stroke();
+  }
+  function finderGeom() {
+    const cs = charScale(), sc = state.activeScene;
+    const fx = stageLayout().targetX + (sc && !(SCENES[sc.type] && SCENES[sc.type].solo) ? 18 : 4) * cs;
+    const fy = groundAt() - 50 * cs;
+    const side = Math.max(120, Math.min(W - 16, H - 70));
+    const zoom = Math.max(1, Math.min(2.4, side / (130 * cs)));
+    return { fx, fy, side, zoom, cx: W / 2, cy: Math.max(side / 2 + 50, Math.min(H - side / 2 - 8, H * 0.56)) };
+  }
+  function drawFinder(g) {
+    const a = state.aim, half = g.side / 2, L = g.cx - half, T = g.cy - half;
+    ctx.fillStyle = 'rgba(3,6,12,0.88)';
+    ctx.fillRect(0, 0, W, T); ctx.fillRect(0, T + g.side, W, H); ctx.fillRect(0, T, L, g.side); ctx.fillRect(L + g.side, T, W, g.side);
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 1; ctx.beginPath();
+    [1, 2].forEach(i => { ctx.moveTo(L + g.side * i / 3, T); ctx.lineTo(L + g.side * i / 3, T + g.side); ctx.moveTo(L, T + g.side * i / 3); ctx.lineTo(L + g.side, T + g.side * i / 3); });
+    ctx.stroke();
+    const col = a.lock > 0 || (a.quick && a.t > 0.15) ? '#4ade80' : a.focus >= 0.75 ? '#fde68a' : '#f8fafc';
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; brackets(g.cx, g.cy, half - 4, half - 4, 22);
+    const rx = g.cx + a.ox * half * 0.45, ry = g.cy + a.oy * half * 0.45, rs = half * (0.32 + (1 - a.focus) * 0.2);
+    ctx.strokeStyle = col; ctx.lineWidth = 3; brackets(rx, ry, rs, rs * 1.15, 12);
+    line(rx - 6, ry, rx + 6, ry, col, 1.5); line(rx, ry - 6, rx, ry + 6, col, 1.5);
+    ctx.font = 'bold 12px monospace';
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(L, T + g.side - 46, g.side, 46);
+    // exposure gauge
+    const gw = Math.min(160, g.side * 0.5), gy = T + g.side - 14;
+    ctx.fillStyle = '#cbd5e1';
+    for (let i = -6; i <= 6; i++) ctx.fillRect(g.cx + i * gw / 12 - 0.5, gy - (i % 3 ? 3 : 6), 1.5, i % 3 ? 6 : 12);
+    const ex = g.cx + a.expo * gw / 2;
+    poly([ex, gy + 1, ex - 5, gy + 10, ex + 5, gy + 10], Math.abs(a.expo) < 0.3 ? '#4ade80' : '#fbbf24', 0);
+    ctx.textAlign = 'right'; ctx.fillStyle = '#e2e8f0'; ctx.fillText('-2', g.cx - gw / 2 - 6, gy + 4);
+    ctx.textAlign = 'left'; ctx.fillText('+2', g.cx + gw / 2 + 6, gy + 4);
+    ctx.fillStyle = col; ctx.fillText(a.lock > 0 ? '● AF LOCK' : '○ AF', L + 12, T + g.side - 28);
+    ctx.textAlign = 'right'; ctx.fillStyle = goodDist() ? '#4ade80' : '#f87171';
+    ctx.fillText(`距離 ${Math.round(state.dist)} ${goodDist() ? 'OK' : 'NG'}`, L + g.side - 12, T + g.side - 28);
+    ctx.textAlign = 'center'; ctx.fillStyle = '#e2e8f0';
+    ctx.fillText(`F2.8  1/${state.dist < RISK_LINE ? 250 : 125}`, g.cx, T + g.side - 28);
+  }
+
   function draw(forPhoto) {
     ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = '#0b1224';
@@ -2832,8 +3420,24 @@
       ctx.translate(Math.sin(state.time * 90) * m, Math.cos(state.time * 70) * m * 0.6);
     }
 
+    const fg = !forPhoto && state.aim && state.running ? finderGeom() : null;
+    if (fg) {
+      const sh = (1 - state.aim.focus) * 6 + 1;
+      ctx.translate(fg.cx + Math.sin(state.time * 23) * sh, fg.cy + Math.cos(state.time * 19) * sh);
+      ctx.scale(fg.zoom, fg.zoom);
+      ctx.translate(-fg.fx, -fg.fy);
+    }
     const groundY = groundAt();
-    drawBackdrop(W, groundY, H, state.prog * 14, charScale() * 0.9, S().theme);
+    // The viewfinder looks past the right and bottom edges of the normal view.
+    const bw = fg ? W + 300 : W, bh = fg ? H + 300 : H;
+    drawBackdrop(bw, groundY, bh, state.prog * 14, charScale() * 0.9, S().theme);
+    if (zoneId()) drawZone(zoneId(), groundY - 8, state.prog * 14, charScale() * 0.9, bw);
+    // Something left behind on the ground during a "drop" scene.
+    const dsc = state.activeScene;
+    if (dsc && dsc.type === 'drop' && dsc.timer >= dsc.peakStart - 0.3) {
+      ctx.save(); ctx.translate(stageLayout().targetX + 30 * charScale(), groundY + 2); ctx.scale(charScale(), charScale());
+      rrect(-7, -8, 14, 8, 1.5, '#78350f', 1.2); ctx.restore();
+    }
 
     // Safe distance zone visual
     const { targetX, scale } = stageLayout();
@@ -2841,7 +3445,7 @@
     const safeX1 = targetX - SAFE_MAX * scale;
     const safeX2 = targetX - SAFE_MIN * scale;
     const riskX = targetX - RISK_LINE * scale;
-    if (!forPhoto) {
+    if (!forPhoto && !fg) {
       // Green (safe, low value) to orange (risky, high value)
       const zg = ctx.createLinearGradient(safeX1, 0, safeX2, 0);
       zg.addColorStop(0, 'rgba(34,197,94,0.22)');
@@ -2863,9 +3467,10 @@
 
     const cs = charScale();
     const footY = groundY + 2;
-    const advancing = !state.hotel && state.dist <= SAFE_MAX && !state.activeScene && state.turnState === 'idle';
+    const advancing = !state.hotel && !state.signal && state.dist <= SAFE_MAX && !state.activeScene && state.turnState === 'idle';
+    if (state.signal || state.green > 0) drawSignal(Math.min(W - 14 * cs, targetX + 40 * cs), groundY - 6, cs * 0.95, !!state.signal);
 
-    const hotelAt = SCENES_DEF[SCENES_DEF.length - 1].at;
+    const hotelAt = FINALE_AT;
     const hotelOffset = state.hotel ? 0 : Math.max(0, hotelAt - state.prog) * 30;
     if (hotelOffset < 200) drawHotel(targetX + 16 * cs + hotelOffset, groundY, Math.min(cs, Math.max(1, (groundY - 40) / 150)));
 
@@ -2874,10 +3479,23 @@
     let leadLook = targetLook();
     if (state.hotel) leadLook = drawHotelPeople(targetX, footY, cs);
     else if (sc) {
-      if (sc.type !== 'phone') {
-        const px = targetX + 38 * cs;
-        drawPerson(px, footY, cs, -1, sc.type === 'meet2' ? LOOKS.partner2 : partnerLook(),
-          { pose: sc.type === 'handoff' ? 'reach' : 'wave' });
+      const def = SCENES[sc.type] || {};
+      if (!def.solo) {
+        const kk = kissK(sc);
+        const px = targetX + (def.kiss ? lerp(38, 17, kk) : def.hug ? 24 : 38) * cs;
+        const away = showsBack(sc);
+        drawPerson(px, footY, cs, -1, def.mate ? LOOKS[def.mate] : partnerLook(),
+          { pose: away ? '' : def.prop || def.hug ? 'reach' : 'wave', back: away });
+        if (kk > 0.85) {
+          ctx.save(); ctx.translate(targetX + 9 * cs, footY - (92 + Math.sin(state.time * 6) * 3) * cs); ctx.scale(cs, cs);
+          ctx.fillStyle = '#fb7185'; ctx.beginPath(); ctx.moveTo(0, 4); ctx.bezierCurveTo(-7, -2, -4, -8, 0, -4); ctx.bezierCurveTo(4, -8, 7, -2, 0, 4); ctx.fill();
+          ctx.restore();
+        }
+        if (!away && def.prop === 'bag') {
+          ctx.save(); ctx.translate(px - 22 * cs, footY - 40 * cs); ctx.scale(cs, cs);
+          rrect(-8, 0, 16, 13, 2, '#f8fafc', 1.2); rrect(-3, -4, 6, 4, 1, '#cbd5e1', 1);
+          ctx.restore();
+        }
       }
     }
 
@@ -2900,13 +3518,39 @@
       ctx.fill();
       drawPerson(targetX, footY, cs, -1, state.hotel ? { ...leadLook, angry: true } : S().lookA, { briefcase: true, pose: state.spotted ? 'reach' : '' });
     } else {
-      const pose = !sc ? '' : sc.type === 'phone' ? 'phone' : sc.type === 'handoff' ? 'reach' : 'wave';
+      const def = sc ? SCENES[sc.type] || {} : {};
+      const pose = !sc ? '' : sc.type === 'phone' ? 'phone' : sc.type === 'photo' ? 'camera' : def.prop || def.hug ? 'reach' : 'wave';
       const shake = state.turnState === 'warn' ? Math.sin(state.time * 40) * 1.2 : 0;
       const rate = state.pace > 0 ? 12 : state.pace < 0 ? 4 : 7;
-      drawPerson(targetX + shake, footY, cs, 1, leadLook, {
-        walk: advancing ? (state.pace > 0 ? 1.1 : state.pace < 0 ? 0.4 : 0.7) : 0, phase: state.time * rate, briefcase: true,
-        pose, envelope: !!sc && sc.type === 'handoff'
-      });
+      if (state.turnState === 'omen') {
+        const k = 1 - state.turnTimer / state.omenDur;
+        if (state.omen === 'shoulder') {
+          // Twitch and lean back toward the detective.
+          const tw = Math.sin(k * 28) * (Math.sin(k * 9) > 0 ? 1 : 0.2);
+          ctx.save(); ctx.translate(targetX, footY); ctx.rotate(-0.07 * Math.min(1, k * 3) + tw * 0.03);
+          drawPerson(0, -Math.abs(tw) * 2 * cs, cs, 1, leadLook, { briefcase: true });
+          ctx.restore();
+        } else if (state.omen === 'stop') {
+          const jolt = Math.max(0, 1 - k * 4);
+          ctx.save(); ctx.translate(targetX, footY); ctx.rotate(0.1 * jolt - 0.03);
+          drawPerson(0, 0, cs, 1, leadLook, { briefcase: true });
+          ctx.restore();
+        } else {
+          drawPerson(targetX, footY, cs, 1, leadLook, { briefcase: true, pose: 'text' });
+        }
+        if (!forPhoto) {
+          ctx.font = `900 ${Math.round(22 * Math.min(1.4, cs))}px sans-serif`; ctx.textAlign = 'center';
+          ctx.lineWidth = 4; ctx.strokeStyle = '#0b0f1a'; ctx.fillStyle = '#fcd34d';
+          const qy = footY - 96 * cs + Math.sin(state.time * 8) * 3;
+          ctx.strokeText('？', targetX, qy); ctx.fillText('？', targetX, qy);
+        }
+      } else {
+        const away = showsBack(sc);
+        drawPerson(targetX + shake, footY, cs, 1, leadLook, {
+          walk: advancing ? (state.pace > 0 ? 1.1 : state.pace < 0 ? 0.4 : 0.7) : 0, phase: state.time * rate, briefcase: true,
+          pose: away ? '' : pose, envelope: !!sc && !away && def.prop === 'envelope', back: away
+        });
+      }
     }
 
 
@@ -2917,7 +3561,7 @@
 
     // Detective
     const detLook = state.disguiseTimer > 0 ? LOOKS.disguise : LOOKS.detective;
-    if (forPhoto) {
+    if (forPhoto || fg) {
       // Photos show what the detective's camera sees.
     } else if (state.hidingItem) {
       drawCover(Math.max(detX, 30 * cs), footY, cs, state.hidingItem, detLook);
@@ -2939,11 +3583,18 @@
       }
     }
 
-    if (S().theme === 'rain') drawRain(W, H);
+    if (S().theme === 'rain') drawRain(bw, bh);
+    if (S().theme === 'snow') drawSnow(bw, bh);
     ctx.restore();
+
+    if (fg) { drawFinder(fg); return; }
 
     // Control guides and tension effects (left out of photos)
     if (!forPhoto) {
+      if (zoneId() && state.running) {
+        ctx.font = 'bold 12px sans-serif';
+        drawLabel(`📍${ZONES[zoneId()].name}`, 0, H - 10 > groundY + 60 ? H - 12 : groundY + 62, '#e2e8f0');
+      }
       if (state.running) {
         const b = state.beat;
         const pulse = Math.max(Math.exp(-b * 9), b > 0.25 ? 0.7 * Math.exp(-(b - 0.25) * 9) : 0);
@@ -2960,7 +3611,8 @@
           ctx.fillRect(0, 0, W, H);
         }
         if (sc && sc.type !== 'hotelOut' && sc.timer >= sc.peakStart && sc.timer <= sc.peakEnd) {
-          const fx = targetX + (sc.type === 'phone' ? 0 : 19 * cs), hw = (sc.type === 'phone' ? 30 : 42) * cs, t = footY - 100 * cs, bt = footY + 4, c = 12;
+          const solo = !!(SCENES[sc.type] && SCENES[sc.type].solo);
+          const fx = targetX + (solo ? 0 : 19 * cs), hw = (solo ? 30 : 42) * cs, t = footY - 100 * cs, bt = footY + 4, c = 12;
           ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 3;
           ctx.beginPath();
           [[-1, t, 1], [1, t, 1], [-1, bt, -1], [1, bt, -1]].forEach(([sx, yy, sy]) => {
@@ -2985,6 +3637,17 @@
       else if (state.dist < SAFE_MIN) drawLabel('◀ 戻る！近い', midX, groundY + 42, '#fca5a5');
       else if (state.dist < RISK_LINE) drawLabel(`接近中！距離ボーナス${distanceScore()}点`, midX, groundY + 42, '#fdba74');
       else drawLabel(`距離ボーナス${distanceScore()}点（近いほど高い）`, midX, groundY + 42, '#4ade80');
+      if (state.kasha > 0 && state.running) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, state.kasha * 3);
+        ctx.translate(Math.min(W - 70, targetX), footY - 100 * cs);
+        ctx.rotate(-0.12);
+        const z = 1 + Math.max(0, state.kasha - 0.45) * 3; ctx.scale(z, z);
+        ctx.font = '900 26px sans-serif'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+        ctx.lineWidth = 6; ctx.strokeStyle = '#0b0f1a'; ctx.strokeText('カシャッ！', 0, 0);
+        ctx.fillStyle = '#fff'; ctx.fillText('カシャッ！', 0, 0);
+        ctx.restore();
+      }
     }
   }
 
@@ -3028,8 +3691,9 @@
     const d = STAGES[i];
     paintOn(cv, (w, h) => {
       drawBackdrop(w, 124, h, 200 + i * 170, 0.6, d.theme);
-      drawPerson(76, 132, 1.05, 1, d.lookT, { briefcase: true });
+      drawPerson(76, 132, 1.05, 1, { ...(i % 2 ? LOOKS.targetF : LOOKS.target), ...(d.target || {}) }, { briefcase: true });
       if (d.theme === 'rain') drawRain(w, h);
+      if (d.theme === 'snow') drawSnow(w, h);
     });
   }
   function openStages() {
@@ -3038,12 +3702,12 @@
     body.innerHTML = '<div style="color:#94a3b8;font-size:12px">クリアすると次のステージが解放されます。先に進むほど難しく、報酬も増えます。</div>' +
       STAGES.map((d, i) => {
         const open = isUnlocked(i), done = !!progress.cleared[i];
-        const stars = '★'.repeat(i + 1) + '☆'.repeat(STAGES.length - i - 1);
+        const stars = `難易度 ${'★'.repeat(i + 1)}`;
         const meta = !open ? `🔒 ステージ${i}をクリアで解放` : `報酬×${d.rate}　` + (done ? `ベスト${progress.best[i] || 0}点` : `初クリア+${fmtMoney(d.first)}`);
         return `<button class="stage-card${!open ? ' locked' : i === latest && !done ? ' next' : ''}" data-stage="${i}" ${open ? '' : 'disabled'}>
           <canvas width="152" height="152"></canvas>
           <div><span class="step-no">STAGE ${i + 1}</span> <span class="stars">${stars}</span> ${done ? '<span class="badge-ev">クリア</span>' : ''}
-          <b class="t">${d.name}</b>${d.desc}<div class="meta">${meta}</div></div></button>`;
+          <b class="t">${d.name}</b>${d.desc}<div class="meta">狙い：${d.scenes.map(k => SCENES[k].label.replace('！', '')).join('・')}・${PLACES[d.place].name}</div><div class="meta">証拠${d.need}/${EV_TOTAL}枚でクリア</div><div class="meta">${meta}</div></div></button>`;
       }).join('');
     Array.prototype.forEach.call(body.querySelectorAll('[data-stage]'), (b, i) => {
       drawStageArt(b.querySelector('canvas'), i);
@@ -3076,7 +3740,7 @@
     const hs = state.hotel;
     const hotelLine = hs ? `<div>ホテル：入る${hs.inShot ? '○' : '×'} 出る${hs.outShot ? '○' : '×'}${hs.inShot && hs.outShot ? ` <span class="badge-ev">セット+${HOTEL_SET_BONUS}点</span>` : ''}</div>` +
       (hs.wrong ? `<div>人違い：${hs.wrong}回（-${hs.wrong * WRONG_PENALTY}点）</div>` : '') : '';
-    const isPerfect = isWin && evCount >= 4;
+    const isPerfect = isWin && evCount >= EV_TOTAL;
     // One payout per run, based on the final score and how the run ended.
     const mult = quit ? QUIT_RATE : !isWin ? FAIL_RATE : isPerfect ? PERFECT_RATE : 1;
     const rateNote = quit ? '（途中終了のため2割）' : !isWin ? '（失敗のため半額）' : '';
@@ -3103,7 +3767,7 @@
       <div class="breakdown">
         <div><b>ステージ${si + 1}「${st.name}」　${reason}</b></div>
         <div>今回の合計スコア：<b>${totalScore}点</b></div>
-        <div>証拠：<b>${evCount}/4</b> ${isPerfect ? '<span class="badge-ev">パーフェクト1.2倍！</span>' : ''}</div>
+        <div>証拠：<b>${evCount}/${EV_TOTAL}</b>（クリア${st.need}枚） ${isPerfect ? '<span class="badge-ev">パーフェクト1.2倍！</span>' : ''}</div>
         ${state.bonus ? `<div>回避ボーナス：+${state.bonus}点</div>` : ''}
         ${hotelLine}
         <div id="saleLine">写真の買取額：<b>${fmtMoney(finalSale)}</b>${rateNote}</div>
@@ -3125,21 +3789,13 @@
         const card = document.createElement('button');
         card.className = 'photo-card' + (p.isEvidence ? ' ev' : '') + (p.isEvidence && p.hotel ? ' hotel' : '');
         card.setAttribute('data-tag', p.hotelTag || '証拠');
-        card.innerHTML = `<img src="${p.img}" alt="${p.sceneLabel}"><span>${p.total}点</span>`;
+        card.innerHTML = `<img src="${p.img}" alt="${p.sceneLabel}"><em>${p.grade}・${p.look}</em><span>${p.total}点</span>`;
         card.onclick = () => showPhotoDetail(p);
         parent.appendChild(card);
       };
-      // Evidence first (best shot leading), then the hotel pair as one group, then misses.
+      // Evidence first, best shot leading.
       const byScore = (a, b) => b.total - a.total;
-      photos.filter(p => p.isEvidence && !p.hotel).sort(byScore).forEach(p => add(p, strip));
-      const pair = photos.filter(p => p.isEvidence && p.hotel);
-      if (pair.length) {
-        const set = document.createElement('div');
-        set.className = 'hotel-set' + (pair.length === 1 ? ' one' : '');
-        set.innerHTML = `<div>${pair.length > 1 ? 'ホテルの2枚で証拠1つ' : 'ホテル＝証拠1つ'}</div>`;
-        pair.forEach(p => add(p, set));
-        strip.appendChild(set);
-      }
+      photos.filter(p => p.isEvidence).sort(byScore).forEach(p => add(p, strip));
       photos.filter(p => !p.isEvidence).sort(byScore).forEach(p => add(p, strip));
     }
     const sellAll = document.getElementById('sellAllBtn');
@@ -3176,6 +3832,8 @@
       state.spotted = false;
       state.heard = false;
       state.again = false;
+      state.crowdSafe = false;
+      state.signal = null;
       state.turnState = 'idle';
       state.turnTimer = nextTurnDelay();
       state.lostTimer = 0;
@@ -3238,17 +3896,20 @@
       <div class="steps">
         <div class="step-card"><canvas width="152" height="152"></canvas><div><span class="step-no">STEP 1</span><b class="t">尾行する</b>「進む」「戻る」で距離を保とう。近いほど高得点！</div></div>
         <div class="step-card"><canvas width="152" height="152"></canvas><div><span class="step-no">STEP 2</span><b class="t">隠れる</b>「！」が出たらアイテムで隠れよう。</div></div>
-        <div class="step-card"><canvas width="152" height="152"></canvas><div><span class="step-no">STEP 3</span><b class="t">激写する</b>「★今だ！★」で撮影。証拠を3つ集めればクリア！</div></div>
+        <div class="step-card"><canvas width="152" height="152"></canvas><div><span class="step-no">STEP 3</span><b class="t">激写する</b>「写真」でカメラを構えると、ピントが合った瞬間にシャッター。証拠を集めよう！</div></div>
       </div>
       <details class="more"><summary>くわしいルール</summary>
       <ul class="help-list">
-        <li><b>目的</b>：ターゲットを尾行し、証拠写真を4つ中3つ集めよう。</li>
+        <li><b>目的</b>：ターゲットを尾行し、証拠写真${EV_TOTAL}枚のうち、ステージ1は3枚、ステージ2以降は4枚集めよう。</li>
         <li><b>ステージ</b>：全${STAGES.length}ステージ。クリアすると次が解放され、進むほど難しく報酬も高くなります。初めてクリアするとボーナスがもらえます。</li>
         <li><b>移動</b>：「戻る」「進む」を長押し。近いほど高得点ですが、居座ると警戒度が上がります。</li>
-        <li><b>撮影</b>：「★今だ！★」の前後だけが証拠になります。通行人に顔を隠されると、変装中でも失敗です。警戒度${THRILL_ALERT}以上で撮ると+20点。</li>
+        <li><b>撮影</b>：「写真」でファインダーを構えます。ちょうどいい距離でピントが中央に合うと自動でシャッター。もう一度押すとすぐ撮れます。移動中や警戒度が高いと手ブレし、構えている間は警戒度が少し上がります。ピンボケ×${BLUR_RATE}、通行人のかぶり×${PART_RATE}。「★今だ！★」の外は後ろ姿になり、証拠になりません。キスの場面でキスの前に撮ると-${EARLY_KISS_PENALTY}点で、そのチャンスは終わります。通行人に顔を隠されると、変装中でも失敗です。警戒度${THRILL_ALERT}以上で撮ると+20点。</li>
+        <li><b>予兆</b>：肩が動く、急に止まる、スマホを見るふりをする、のあとに振り向きます。先に隠れたり変装したりできます。</li>
+        <li><b>場所との相性</b>：◎のアイテムはその場所に自然で、警戒度が下がりやすく+${FIT_BONUS}点。△は不自然で、見られると警戒度+${FIT_PENALTY}（ステージ2から）。</li>
+        <li><b>街の出来事</b>：赤信号では距離が詰まるので「戻る」で調整。通行人のすぐそばにいると人混みに紛れ、見られても気づかれません。</li>
         <li><b>隠れる</b>：「！」が出たらアイテムで隠れよう。撮影のあとにも振り向きます。やり過ごすと自動で出ます。直前で隠れると+${DODGE_BONUS}点（回避ボーナスは1プレイ${DODGE_CAP}点まで）。途中で出れば残りの秒数をすぐ使えます。使い切るか残り${MIN_REMAIN}秒未満になると回復待ちです。</li>
         <li><b>変装</b>：1プレイ1回。${DISGUISE_DUR}秒間見つかりません。</li>
-        <li><b>ホテル</b>：入る・出るのどちらか1枚で証拠1つ。2枚そろうと+${HOTEL_SET_BONUS}点。出てくるときは服が変わっていることも。張り込み中は「進む」で近づけます。人違い1回で本物が急ぎ足に、2回で裏口へ逃げます。</li>
+        <li><b>ホテル</b>：ステージごとに決定的瞬間の種類と、最後に2人が入る場所（ホテル・マンション・倉庫）が変わります。入る・出るがそれぞれ証拠1枚。2枚そろうと+${HOTEL_SET_BONUS}点。出てくるときは服が変わっていることも。張り込み中は「進む」で近づけます。人違い1回で本物が急ぎ足に、2回で裏口へ逃げます。</li>
         <li><b>報酬</b>：結果画面で写真を売ると${CURRENCY}が手に入り、ショップで道具を買えます。失敗すると半額、途中終了は2割です。</li>
       </ul>
       <div class="breakdown">${ITEMS_DEF.map(d => `<div><b>${d.name}</b>（${d.max}秒／回復${d.regen}秒）：${d.desc}</div>`).join('')}</div>
@@ -3398,6 +4059,7 @@
         card.innerHTML = `
           <img src="${p.img}">
           <div class="photo-meta">
+            <div><span class="grade g-${p.grade.toLowerCase()}">${p.grade}</span> <b>${p.look}</b></div>
             <div><b>${p.total}点</b> / ${fmtMoney(p.price)} ${p.isEvidence ? `<span class="badge-ev">${p.hotelTag || '証拠'}</span>` : ''} ${p.sold ? '<span class="badge-sold">売却済</span>' : ''}</div>
             <div style="color:#94a3b8">${p.sceneLabel}</div>
           </div>
@@ -3415,12 +4077,14 @@
     body.innerHTML = `
       <img src="${p.img}" style="width:100%;border-radius:10px;border:1px solid var(--border)">
       <div class="breakdown">
+        <div><span class="grade g-${p.grade.toLowerCase()}">${p.grade}</span> <b>${p.look}</b></div>
         <div><b>${p.caption}</b></div>
         ${p.wrong ? `<div>人違いの減点: -${WRONG_PENALTY}点</div>` : `<div>タイミング: ${p.timingScore}点 / 顔: ${p.faceScore}点 / 距離: ${p.distScore}点</div>
         <div>変装ボーナス: ${p.disguiseBonus}点 / スリルボーナス: ${p.thrillBonus}点</div>`}
         ${p.burstCount > 1 ? `<div>連写: ${p.burstCount}枚からベストの1枚を採用</div>` : ''}
+        ${p.qualityRate < 1 ? `<div>写真の出来栄え: ×${Math.round(p.qualityRate * 100) / 100}</div>` : ''}
+        ${p.backShot ? '<div>後ろ姿の写真は証拠になりません。</div>' : ''}
         ${p.coverRate < 1 ? `<div>新聞越しの撮影: ×${p.coverRate}</div>` : ''}
-        ${p.hotel && p.isEvidence ? '<div>ホテルの写真は、入る・出るを合わせて証拠1つです。</div>' : ''}
         ${p.hotel ? `<div>ホテル写真（1枚分×${p.hotelRate}）: ${p.total - p.setBonus}点${p.setBonus ? ` / 出入りセットボーナス: +${p.setBonus}点` : ''}</div>` : ''}
         <div>合計: <b>${p.total}点</b>（目安: <b>${fmtMoney(p.price)}</b>）${p.sold ? ' <span class="badge-sold">売却済</span>' : ''}</div>
       </div>
@@ -3452,7 +4116,7 @@
 
       x.fillStyle = '#eef2ff';
       x.font = 'bold 26px sans-serif';
-      x.fillText(`${p.total}点  /  ${fmtMoney(p.price)}`, 300, 476);
+      x.fillText(`${p.grade}ランク  ${p.total}点  /  ${fmtMoney(p.price)}`, 300, 476);
 
       x.fillStyle = '#fde68a';
       x.font = 'bold 20px sans-serif';
