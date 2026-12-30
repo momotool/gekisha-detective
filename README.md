@@ -30,4 +30,4 @@
 公開URLは https://gekisha.momotool.net/ です。
 プライバシーポリシーは https://gekisha.momotool.net/privacy.html です。
 
-記録はブラウザの localStorage に保存されます。AdSense の発行者IDを入れるまでは、広告ボタンは試作のままです。
+記録はブラウザの localStorage に保存されます。公開サイトの広告ボタンは、広告を最後まで見たときだけ報酬を渡します。サイト審査が終わるまではテスト広告です。

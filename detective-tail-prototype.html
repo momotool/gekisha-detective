@@ -4,6 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>激写！尾行探偵 - プロトタイプ</title>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5568239874052964" crossorigin="anonymous" data-ad-client="ca-pub-5568239874052964" data-adbreak-test="on"></script>
+<script>
+  window.adsbygoogle = window.adsbygoogle || [];
+  window.adBreak = window.adConfig = function(o) { adsbygoogle.push(o); };
+</script>
 <style>
   :root {
     --bg: #0e1320;
@@ -908,8 +913,9 @@
   const PHONE_RATE = 0.4;     // a phone call alone is weak evidence
   const SPOT_PENALTY = 30;    // score lost each time the target spots the detective
   const GAME_URL = 'https://gekisha.momotool.net/';
-  // Set this to the AdSense publisher ID (ca-pub-...) after the account is approved.
-  const ADSENSE_CLIENT = '';
+  const ADSENSE_CLIENT = 'ca-pub-5568239874052964';
+  // Test ads until AdSense marks the site Ready. Then set this to false.
+  const ADSENSE_TEST = true;
 
   // Places along the route and how naturally each cover fits there.
   const ZONES = {
@@ -1662,20 +1668,15 @@
     return freeDisguiseDate === todayStr();
   }
   function loadAds() {
-    if (!ADSENSE_CLIENT || window.adBreak) return;
+    if (!ADSENSE_CLIENT) return;
     window.adsbygoogle = window.adsbygoogle || [];
     window.adBreak = window.adConfig = o => { window.adsbygoogle.push(o); };
-    const s = document.createElement('script');
-    s.async = true;
-    s.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=' + encodeURIComponent(ADSENSE_CLIENT);
-    s.crossOrigin = 'anonymous';
-    s.dataset.adClient = ADSENSE_CLIENT;
-    s.onload = () => { window.adConfig({ preloadAdBreaks: 'on', sound: soundOn ? 'on' : 'off' }); };
-    document.head.appendChild(s);
+    if (window.adConfig) window.adConfig({ preloadAdBreaks: 'on', sound: soundOn ? 'on' : 'off' });
   }
-  // Until AdSense is connected, keep the prototype reward so local play still works.
+  // Local files keep the prototype reward. The public site asks for an ad.
   function requestReward(name, onReward) {
-    if (!ADSENSE_CLIENT) { onReward(); return; }
+    const local = location.hostname === '127.0.0.1' || location.hostname === 'localhost' || location.protocol === 'file:';
+    if (!ADSENSE_CLIENT || local) { onReward(); return; }
     if (!window.adBreak) { showToast('広告を読み込み中です。少し待ってからもう一度押してください'); loadAds(); return; }
     let settled = false;
     const finish = fn => { if (settled) return; settled = true; fn(); };
