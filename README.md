@@ -25,6 +25,7 @@
 - `detective-tail-prototype.html`：ゲーム本体（HTML 1ファイル）
 - `index.html`：ゲーム本体への転送ページ
 - `privacy.html`：プライバシーポリシー
+- `ads.txt`：AdSense の販売者情報
 - `CNAME`：公開ドメイン gekisha.momotool.net
 
 公開URLは https://gekisha.momotool.net/ です。
