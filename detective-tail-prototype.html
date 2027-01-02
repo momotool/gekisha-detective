@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>激写！尾行探偵 - プロトタイプ</title>
+<title>激写！尾行探偵</title>
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5568239874052964" crossorigin="anonymous" data-ad-client="ca-pub-5568239874052964" data-adbreak-test="on"></script>
 <script>
   window.adsbygoogle = window.adsbygoogle || [];
@@ -177,7 +177,7 @@
     pointer-events: none; transition: opacity 0.25s;
   }
   .toast {
-    position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+    position: absolute; bottom: 42px; left: 50%; transform: translateX(-50%);
     background: rgba(15,23,42,0.92); border: 1px solid var(--border);
     padding: 6px 12px; border-radius: 10px; font-size: 12px; font-weight: 700;
     text-align: center; pointer-events: none; opacity: 0; transition: opacity 0.2s;
@@ -430,16 +430,6 @@
   .banner.info { border-color: #f472b6; color: #fbcfe8; font-size: 14px; }
   .banner i { position: absolute; left: 0; bottom: 0; height: 4px; background: #fde68a; }
   .tut-on .banner { top: auto; bottom: 58px; }
-  .hold-hint {
-    position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
-    display: none; z-index: 4; pointer-events: none;
-    background: rgba(15,23,42,0.92); border: 1px solid rgba(253,230,138,0.7);
-    color: #fde68a; padding: 5px 12px; border-radius: 99px;
-    font-size: 12px; font-weight: 800; white-space: nowrap;
-    box-shadow: 0 4px 14px rgba(0,0,0,0.4);
-  }
-  .hold-hint.show { display: block; }
-  .tut-on .hold-hint { bottom: 8px; }
 
   .standby { background: radial-gradient(ellipse at 50% 35%, #24304f, #070a12 75%); gap: 8px; padding: 10px 16px; overflow-y: auto; justify-content: safe center; }
   #heroArt { width: 100%; max-width: 360px; flex: 0 1 auto; min-height: 70px; object-fit: contain; border-radius: 16px; border: 1px solid rgba(251,191,36,0.4); box-shadow: 0 10px 30px rgba(0,0,0,0.6); }
@@ -501,7 +491,7 @@
   .stage-card > div { flex: 1; min-width: 0; }
   .stage-card b.t { display: block; font-size: 15px; }
   .stage-card .stars { color: #fbbf24; letter-spacing: 1px; }
-  .stage-card .meta { color: var(--muted); font-size: 11px; }
+  .stage-card .meta { color: var(--muted); font-size: 11px; word-break: keep-all; overflow-wrap: anywhere; }
   .stage-card.locked { opacity: 0.55; cursor: default; }
   .stage-card.locked canvas { filter: grayscale(1) brightness(0.6); }
   .unlock-box { background: rgba(245,158,11,0.14); border: 1px solid #fbbf24; color: #fde68a; border-radius: 10px; padding: 10px; text-align: center; font-weight: 800; line-height: 1.5; }
@@ -636,7 +626,6 @@
     </div>
     <div class="lose-vignette" id="loseVignette"></div>
     <div class="banner" id="banner" role="status"><span id="bannerMain"></span><small id="bannerSub"></small><i id="bannerBar"></i></div>
-    <div class="hold-hint" id="holdHint">タップで続ける</div>
     <div class="flash" id="flash"></div>
     <div class="toast" id="toast"></div>
     <div class="tut-panel" id="tutPanel" aria-live="polite">
@@ -711,9 +700,9 @@
           <button class="menu-item" id="openHelp">遊び方</button>
           <button class="menu-item" id="openShop">探偵ショップ</button>
           <button class="menu-item" id="openAlbum">撮った写真（<span id="albumCount">0</span>枚）</button>
-          <button class="menu-item" id="openRank">探偵ランキング（擬似）</button>
+          <button class="menu-item" id="openRank">探偵ランキング</button>
           <button class="menu-item" id="openLog">操作ログ</button>
-          <button class="menu-item" id="toggleSound">効果音：ON</button>
+          <button class="menu-item" id="toggleSound">音：ON</button>
           <button class="menu-item" id="doRestart">最初から</button>
           <a class="menu-item" href="privacy.html">プライバシーポリシー</a>
         </div>
@@ -780,7 +769,7 @@
   <div class="modal-bg" id="rankModal">
     <div class="modal">
       <div class="modal-head">
-        <span>探偵ランキング（擬似）</span>
+        <span>探偵ランキング</span>
         <button class="modal-close" data-close="rankModal">閉じる</button>
       </div>
       <div class="modal-body" id="rankBody"></div>
@@ -1076,6 +1065,7 @@
   let dragStartX = null;
   let lastLogSec = -1;
   let toastTimer = null;
+  let requestTimer = null;
 
   function addLog(msg) {
     const t = state.time ? state.time.toFixed(1) : '0.0';
@@ -1097,6 +1087,40 @@
     toastTimer = setTimeout(() => el.classList.remove('show'), ms);
   }
 
+  function scenePool(stageIdx) {
+    if (stageIdx >= 6) return ['photo', 'deal', 'kiss', 'hug', 'phone', 'contact'];
+    if (stageIdx >= 5) return ['lookout', 'drop', 'phone', 'contact', 'handoff', 'deal'];
+    if (stageIdx >= 3) return ['contact', 'phone', 'handoff', 'photo', 'deal', 'hug'];
+    return ['contact', 'phone', 'handoff', 'photo', 'deal'];
+  }
+  // Stage 1 stays fixed. Later stages swap one scene, and may change the last stop.
+  function rollRequest(stage, stageIdx, tut) {
+    const scenes = stage.scenes.slice();
+    let place = stage.place || 'hotel';
+    let event = null;
+    if (!tut && stageIdx > 0) {
+      const pool = scenePool(stageIdx).filter(k => !scenes.includes(k));
+      if (pool.length && Math.random() < 0.7) {
+        scenes[Math.floor(Math.random() * scenes.length)] = pool[Math.floor(Math.random() * pool.length)];
+      }
+      if (Math.random() < 0.45) {
+        const places = ['hotel', 'mansion', 'warehouse'].filter(p => p !== place);
+        place = places[Math.floor(Math.random() * places.length)];
+      }
+      const events = [
+        { id: 'rush', text: '途中で早歩きが増える' },
+        { id: 'crowd', text: '途中で人が多くなる' },
+        { id: 'lights', text: '途中で赤信号が増える' }
+      ];
+      if (Math.random() < 0.75) event = events[Math.floor(Math.random() * events.length)];
+    }
+    return { scenes, place, event };
+  }
+  function requestText(stage) {
+    const scenes = stage.scenes.map(k => SCENES[k].label.replace(/[！…]/g, '')).join('・');
+    const extra = stage.event ? `　${stage.event.text}` : '';
+    return `今回の依頼：${scenes}。最後は${PLACES[stage.place || 'hotel'].name}${extra}`;
+  }
   function buildScenes(stage) {
     const order = stage.scenes.map(k => SCENES[k]);
     for (let i = order.length - 1; i > 0; i--) {
@@ -1104,7 +1128,7 @@
       [order[i], order[j]] = [order[j], order[i]];
     }
     const list = order.map((s, i) => ({ ...s, at: SCENE_AT[i] + Math.round(Math.random() * 6 - 3) }));
-    list.push({ type: 'hotelIn', label: PLACES[stage.place].inLabel, at: FINALE_AT });
+    list.push({ type: 'hotelIn', label: PLACES[stage.place || 'hotel'].inLabel, at: FINALE_AT });
     return list.map(s => ({ ...s, state: 'wait', timer: 0, peakStart: 0, peakEnd: 0 }));
   }
 
@@ -1112,7 +1136,11 @@
     const tut = practice === true;
     if (typeof idx === 'number' && isUnlocked(idx)) curStage = idx;
     const stageIdx = tut ? 0 : curStage;
-    const stage = tut ? STAGE_BASE : STAGES[stageIdx];
+    const stage = { ...(tut ? STAGE_BASE : STAGES[stageIdx]) };
+    const request = rollRequest(stage, stageIdx, tut);
+    stage.scenes = request.scenes;
+    stage.place = request.place;
+    stage.event = request.event;
     const female = !tut && Math.random() < 0.5;
     dressCouple(stage, female);
     const persona = tut || stage.easy ? PERSONAS[0] : PERSONAS[Math.floor(Math.random() * PERSONAS.length)];
@@ -1130,7 +1158,7 @@
       omen: '',
       omenDur: 1,
       signal: null,
-      signals: (stage.easy ? [56] : [32, 78]).map(at => ({ at: at + Math.round(Math.random() * 4 - 2), done: false })),
+      signals: (stage.easy ? [56] : stage.event && stage.event.id === 'lights' ? [32, 54, 78] : [32, 78]).map(at => ({ at: at + Math.round(Math.random() * 4 - 2), done: false })),
       zones: STAGE_ZONES[stage.theme],
       zone: '',
       step: 0,
@@ -1168,11 +1196,12 @@
       shake: 0,
       // scenes
       scenes: buildScenes(stage),
+      runEvent: stage.event ? stage.event.id : '',
       activeScene: null,
       // passerby
       passX: -100,
       passActive: false,
-      passTimer: stage.easy ? 5 : 2.5,
+      passTimer: stage.easy ? 5 : stage.event && stage.event.id === 'crowd' ? 1.2 : 2.5,
       hintShow: false,
       hintText: '',
       hotel: null,
@@ -1212,7 +1241,11 @@
       setTutStep(0);
       return;
     }
-    showToast(`今回のターゲットは${female ? '女性' : '男性'}「${persona.name}」：${persona.desc}`, 3500);
+    showToast(`今回のターゲットは${female ? '女性' : '男性'}「${persona.name}」：${persona.desc}`, 2600);
+    clearTimeout(requestTimer);
+    requestTimer = setTimeout(() => {
+      if (state.running && !state.tut) showToast(requestText(stage), 3400);
+    }, 2700);
   }
   const restartGame = () => resetGame(!!state.tut);
 
@@ -1460,7 +1493,8 @@
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       if (!audio) audio = new AC();
-      if (audio.state === 'suspended') audio.resume().catch(() => {});
+      if (audio.state === 'suspended') audio.resume().then(updateMusic).catch(() => {});
+      else updateMusic();
     } catch (e) { audio = null; }
   }
   ['pointerdown', 'touchend', 'click', 'keydown'].forEach(ev => window.addEventListener(ev, unlockAudio, true));
@@ -1521,7 +1555,96 @@
       amb.g.gain.setTargetAtTime(v, audio.currentTime, 0.25);
     } catch (e) {}
   }
-  setInterval(updateAmbience, 150);
+  // Music: a short loop on the title and result screens.
+  // During play it stays low and quiet, and ducks further as tension rises.
+  let music = null;
+  let adShowing = false;
+  const MENU_BEAT = 0.7;
+  const PLAY_BEAT = 1.15;
+  function ensureMusic() {
+    if (music || !audio) return;
+    try {
+      const master = audio.createGain();
+      const filter = audio.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 1400;
+      master.gain.value = 0;
+      filter.connect(master);
+      master.connect(audio.destination);
+      const drone = audio.createOscillator();
+      const droneGain = audio.createGain();
+      drone.type = 'sine';
+      drone.frequency.value = 55;
+      droneGain.gain.value = 0;
+      drone.connect(droneGain);
+      droneGain.connect(filter);
+      drone.start();
+      music = { master, filter, droneGain, mode: '', step: 0, nextTime: 0 };
+    } catch (e) { music = null; }
+  }
+  function musicNote(freq, start, dur, vol, type) {
+    if (!music || !audio) return;
+    try {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(freq, start);
+      g.gain.setValueAtTime(0.0001, start);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), start + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+      o.connect(g); g.connect(music.filter);
+      o.start(start); o.stop(start + dur + 0.03);
+    } catch (e) {}
+  }
+  function playMusicStep(mode, step, t, beat) {
+    if (mode === 'menu') {
+      const bass = [110, 110, 87.31, 87.31, 73.42, 73.42, 82.41, 82.41];
+      musicNote(bass[step], t, beat * 0.92, 0.22, 'triangle');
+      if (step % 2 === 0) {
+        const chord = step < 4 ? [220, 261.63, 329.63] : step < 6 ? [146.83, 174.61, 220] : [164.81, 196, 246.94];
+        chord.forEach((f, i) => musicNote(f, t, beat * 1.7, 0.07 - i * 0.012, 'sine'));
+      }
+      if (step === 3) musicNote(659.25, t, 0.28, 0.045, 'sine');
+      if (step === 7) musicNote(523.25, t, 0.34, 0.04, 'sine');
+    } else if (mode === 'play') {
+      if (step % 2 === 0) musicNote(55, t, beat * 1.4, 0.16, 'sine');
+      if (step === 6) musicNote(82.41, t, beat * 1.1, 0.08, 'sine');
+    }
+  }
+  function musicWant() {
+    if (!soundOn || !audio || audio.state !== 'running' || document.hidden || adShowing) return { mode: 'off', vol: 0, drone: 0 };
+    const resultOpen = document.getElementById('resultModal').classList.contains('open');
+    const standbyOpen = document.getElementById('standby').classList.contains('open');
+    if (resultOpen || standbyOpen || !state.running) return { mode: 'menu', vol: 0.05, drone: 0 };
+    const tension = Math.max(0, Math.min(1, state.tension || 0));
+    if (state.paused) return { mode: 'play', vol: 0.01, drone: 0.08 };
+    const duck = Math.max(0, Math.min(1, (tension - 0.12) / 0.7));
+    return { mode: 'play', vol: 0.02 * (1 - 0.78 * duck), drone: 0.22 * (1 - 0.7 * duck) };
+  }
+  function updateMusic() {
+    if (!audio || audio.state !== 'running') return;
+    ensureMusic();
+    if (!music) return;
+    try {
+      const want = musicWant();
+      if (want.mode !== music.mode) {
+        music.mode = want.mode;
+        music.step = 0;
+        music.nextTime = audio.currentTime + 0.04;
+      }
+      music.master.gain.setTargetAtTime(want.vol, audio.currentTime, 0.18);
+      music.droneGain.gain.setTargetAtTime(want.drone, audio.currentTime, 0.25);
+      if (want.mode === 'off') return;
+      const beat = want.mode === 'menu' ? MENU_BEAT : PLAY_BEAT;
+      let guard = 0;
+      while (music.nextTime < audio.currentTime + 0.4 && guard++ < 8) {
+        playMusicStep(want.mode, music.step, music.nextTime, beat);
+        music.step = (music.step + 1) % 8;
+        music.nextTime += beat;
+      }
+    } catch (e) {}
+  }
+  setInterval(() => { updateAmbience(); updateMusic(); }, 150);
+  document.addEventListener('visibilitychange', updateMusic);
   function footstep(vol) {
     if (!soundOn || !audio || audio.state !== 'running') return;
     try {
@@ -1683,8 +1806,8 @@
     window.adBreak({
       type: 'reward',
       name,
-      beforeAd: () => { state.paused = true; },
-      afterAd: () => { state.paused = false; },
+      beforeAd: () => { state.paused = true; adShowing = true; updateMusic(); },
+      afterAd: () => { state.paused = false; adShowing = false; updateMusic(); },
       beforeReward: showAdFn => { showAdFn(); },
       adDismissed: () => finish(() => showToast('広告を最後まで見ると受け取れます')),
       adViewed: () => finish(onReward),
@@ -2536,7 +2659,7 @@
       if (state.paceTimer <= 0) {
         if (state.pace !== 0) {
           state.pace = 0;
-          state.paceTimer = (3 + Math.random() * 3) / S().pace;
+          state.paceTimer = ((state.runEvent === 'rush' ? 1.6 : 3) + Math.random() * 3) / S().pace;
         } else {
           const mid = 140;
           const away = Math.abs(state.dist - mid) > 45 ? state.dist < mid : Math.random() < state.persona.away;
@@ -2785,7 +2908,7 @@
       state.passX += dt * dir * (state.passer.speed || 80);
       if (dir > 0 ? state.passX > W + 90 : state.passX < -60) {
         state.passActive = false;
-        state.passTimer = (3 + Math.random() * 3) * S().crowd;
+        state.passTimer = (3 + Math.random() * 3) * S().crowd * (state.runEvent === 'crowd' ? 0.55 : 1);
       }
     }
 
@@ -2933,7 +3056,6 @@
       if (state.readHold > 0) {
         kind = kind || 'info';
         if (!main) { main = '確認しよう'; sub = ''; }
-        sub = sub ? `${sub}　タップで続ける` : 'タップで続ける';
       }
     }
     const key = kind + main + sub;
@@ -2959,7 +3081,7 @@
   function charScale() { return Math.max(0.6, Math.min(1.9, (groundAt() - 80) / 105, W / 240)); }
 
   function drawLabel(text, x, y, color) {
-    const half = ctx.measureText(text).width / 2 + 6;
+    const half = ctx.measureText(text).width / 2 + 12;
     const cx = Math.max(half, Math.min(W - half, x));
     if (y > 0) {
       ctx.fillStyle = 'rgba(10,15,26,0.8)';
@@ -3826,7 +3948,16 @@
 
     const hotelAt = FINALE_AT;
     const hotelOffset = state.hotel ? 0 : Math.max(0, hotelAt - state.prog) * 30;
-    if (hotelOffset < 200) drawHotel(targetX + 16 * cs + hotelOffset, groundY, Math.min(cs, Math.max(1, (groundY - 40) / 150)));
+    if (hotelOffset < 200) {
+      let hotelScale = Math.min(cs, Math.max(1, (groundY - 40) / 150));
+      let hotelX = targetX + 16 * cs + hotelOffset;
+      // Keep the HOTEL sign on screen once the building has arrived.
+      if (hotelOffset < 70) {
+        const signHalf = 50 * hotelScale;
+        if (hotelX + signHalf > W - 8) hotelX = W - 8 - signHalf;
+      }
+      drawHotel(hotelX, groundY, hotelScale);
+    }
 
     // Active Scene partner
     const sc = state.activeScene;
@@ -3954,7 +4085,7 @@
     if (!forPhoto) {
       if (zoneId() && state.running) {
         ctx.font = 'bold 12px sans-serif';
-        drawLabel(`📍${ZONES[zoneId()].name}`, 0, H - 10 > groundY + 60 ? H - 12 : groundY + 62, '#e2e8f0');
+        drawLabel(`📍${ZONES[zoneId()].name}`, 14, H - 10 > groundY + 60 ? H - 12 : groundY + 62, '#e2e8f0');
       }
       if (state.running) {
         const b = state.beat;
@@ -4068,7 +4199,7 @@
         return `<button class="stage-card${!open ? ' locked' : i === latest && !done ? ' next' : ''}" data-stage="${i}" ${open ? '' : 'disabled'}>
           <canvas width="152" height="152"></canvas>
           <div><span class="step-no">STAGE ${i + 1}</span> <span class="stars">${stars}</span> ${done ? '<span class="badge-ev">クリア</span>' : ''}
-          <b class="t">${d.name}</b>${d.desc}<div class="meta">狙い：${d.scenes.map(k => SCENES[k].label.replace('！', '')).join('・')}・${PLACES[d.place].name}</div><div class="meta">証拠${d.need}/${EV_TOTAL}枚でクリア</div><div class="meta">${meta}</div></div></button>`;
+          <b class="t">${d.name}</b>${d.desc}<div class="meta">${i === 0 ? `狙い：${d.scenes.map(k => SCENES[k].label.replace('！', '')).join('・')}・${PLACES[d.place].name}` : '狙い：場面と行き先は毎回変わる'}</div><div class="meta">証拠${d.need}/${EV_TOTAL}枚でクリア</div><div class="meta">${meta}</div></div></button>`;
       }).join('');
     Array.prototype.forEach.call(body.querySelectorAll('[data-stage]'), (b, i) => {
       drawStageArt(b.querySelector('canvas'), i);
@@ -4101,6 +4232,8 @@
     const totalScore = Math.max(0, photos.reduce((s, p) => s + p.total, 0) + state.bonus - spotPenalty);
     state.lastScore = totalScore;
     const finished = state.prog >= TOTAL_PROG;
+    const prevBest = bestScore;
+    const prevStageBest = Number(progress.best[state.stageIdx]) || 0;
     if (totalScore > bestScore) {
       bestScore = totalScore;
       safeSet(KEY_BEST, bestScore);
@@ -4128,6 +4261,15 @@
       safeSet(KEY_STAGE, JSON.stringify(progress));
     }
     const unlockBox = firstClear ? `<div class="unlock-box">${hasNext ? `ステージ${si + 2}「${STAGES[si + 1].name}」解放！` : '全ステージクリア！おめでとう！'}<small>初クリアボーナス +${fmtMoney(st.first)} を受け取りました</small></div>` : '';
+    let bestLine = '';
+    if (isWin && prevStageBest <= 0) bestLine = `<div>このステージのベスト：<b>${totalScore}点</b></div>`;
+    else if (isWin && totalScore > prevStageBest) bestLine = `<div>このステージのベスト更新！ <b>${prevStageBest}点 → ${totalScore}点</b></div>`;
+    else if (isWin && totalScore === prevStageBest) bestLine = `<div>このステージのベストと同じ <b>${prevStageBest}点</b></div>`;
+    else if (isWin) bestLine = `<div>あと<b>${prevStageBest - totalScore + 1}点</b>でこのステージのベスト更新（ベスト${prevStageBest}点）</div>`;
+    else if (prevStageBest > 0 && totalScore > prevStageBest) bestLine = `<div>クリアすればこのステージのベスト更新（ベスト${prevStageBest}点）</div>`;
+    else if (prevStageBest > 0) bestLine = `<div>このステージのベスト：<b>${prevStageBest}点</b>　クリアして、あと<b>${Math.max(1, prevStageBest - totalScore + 1)}点</b>で更新</div>`;
+    if (prevBest > 0 && totalScore > prevBest) bestLine += `<div>全体のベスト更新！ <b>${prevBest}点 → ${totalScore}点</b></div>`;
+    else if (prevBest > 0 && totalScore < prevBest) bestLine += `<div>あと<b>${prevBest - totalScore + 1}点</b>で全体のベスト更新</div>`;
 
     document.getElementById('resultTitle').textContent = quit ? '途中終了' : isWin ? `ステージ${si + 1} クリア！` : '失敗…';
     const body = document.getElementById('resultBody');
@@ -4136,6 +4278,7 @@
       <div class="breakdown">
         <div><b>ステージ${si + 1}「${st.name}」　${reason}</b></div>
         <div>今回の合計スコア：<b>${totalScore}点</b></div>
+        ${bestLine}
         <div>証拠：<b>${evCount}/${EV_TOTAL}</b>（クリア${st.need}枚） ${isPerfect ? '<span class="badge-ev">パーフェクト1.2倍！</span>' : ''}</div>
         ${state.bonus ? `<div>回避ボーナス：+${state.bonus}点</div>` : ''}
         ${state.spots ? `<div>見つかった：${state.spots}回（-${spotPenalty}点）</div>` : ''}
@@ -4280,7 +4423,7 @@
       <details class="more"><summary>くわしいルール</summary>
       <ul class="help-list">
         <li><b>目的</b>：ターゲットを尾行し、証拠写真${EV_TOTAL}枚のうち、ステージ1は3枚、ステージ2以降は4枚集めよう。</li>
-        <li><b>ステージ</b>：全${STAGES.length}ステージ。クリアすると次が解放され、進むほど難しく報酬も高くなります。初めてクリアするとボーナスがもらえます。</li>
+        <li><b>ステージ</b>：全${STAGES.length}ステージ。クリアすると次が解放され、進むほど難しく報酬も高くなります。初めてクリアするとボーナスがもらえます。ステージ2以降は、撮る場面、最後の行き先、途中の出来事が毎回変わります。</li>
         <li><b>移動</b>：「戻る」「進む」を長押し。近いほど高得点ですが、居座ると警戒度が上がります。</li>
         <li><b>撮影</b>：「写真」でファインダーを構えます。ちょうどいい距離でピントが中央に合うと自動でシャッター。もう一度押すとすぐ撮れます。移動中や警戒度が高いと手ブレし、構えている間は警戒度が少し上がります。ピンボケ×${BLUR_RATE}、通行人のかぶり×${PART_RATE}。「★今だ！★」の外は後ろ姿になり、証拠になりません。キスの場面でキスの前に撮ると-${EARLY_KISS_PENALTY}点で、そのチャンスは終わります。電話してるだけの写真は×${PHONE_RATE}です。通行人に顔を隠されると、変装中でも失敗です。警戒度${THRILL_ALERT}以上で撮ると+20点。</li>
         <li><b>見つかる</b>：ターゲットに見つかるたび、結果の点数から${SPOT_PENALTY}点引かれます。</li>
@@ -4347,13 +4490,14 @@
   document.getElementById('btnMenu').onclick = () => openModal('menuModal');
   document.getElementById('doRestart').onclick = restartGame;
   const soundBtn = document.getElementById('toggleSound');
-  const syncSoundBtn = () => { soundBtn.textContent = soundOn ? '効果音：ON' : '効果音：OFF'; };
+  const syncSoundBtn = () => { soundBtn.textContent = soundOn ? '音：ON' : '音：OFF'; };
   syncSoundBtn();
   soundBtn.onclick = () => {
     soundOn = !soundOn;
     safeSet(KEY_SOUND, soundOn ? '1' : '0');
     syncSoundBtn();
     unlockAudio();
+    updateMusic();
   };
 
   // Pause / Quit
@@ -4575,7 +4719,7 @@
     list.push({ name: 'あなた', score: bestScore, money: totalMoney, me: true });
     list.sort((a, b) => b.score - a.score || b.money - a.money);
     const body = document.getElementById('rankBody');
-    body.innerHTML = list.map((r, i) => `
+    body.innerHTML = '<div style="color:#94a3b8;font-size:12px;margin-bottom:8px">ほかの探偵の点数は見本です。</div>' + list.map((r, i) => `
       <div class="rank-row ${r.me ? 'me' : ''}">
         <div><b>${i + 1}位</b> ${r.name}</div>
         <div><b>${r.score}点</b> / ${fmtMoney(r.money)}</div>
